@@ -4663,14 +4663,14 @@ static LogUpdClause *find_last_clause(yamop *start) {
 
 static void remove_clause_from_index(yamop *header, LogUpdClause *cl) {
   yamop **prevp = &(header->y_u.Illss.l1);
-  yamop *curp = header->y_u.Illss.l1;
+  yamop *curp = header->y_u.Illss.l1,  *ocurp = NULL;
 
   if (curp->y_u.OtaLl.d == cl) {
     yamop *newp = curp->y_u.OtaLl.n;
     newp->opc = curp->opc;
     *prevp = newp;
   } else {
-    yamop *ocurp = NULL, *ocurp0 = curp;
+    yamop *ocurp0 = curp;
 
     while (curp && curp->y_u.OtaLl.d != cl) {
       ocurp = curp;
@@ -4685,8 +4685,13 @@ static void remove_clause_from_index(yamop *header, LogUpdClause *cl) {
       ocurp->opc = curp->opc;
     ocurp->y_u.OtILl.n = curp->y_u.OtaLl.n;
     ocurp->y_u.OtILl.block = curp->y_u.OtILl.block;
-  }
+  } 
   header->y_u.Illss.e--;
+  if (ocurp == curp) {
+  header->y_u.Illss.l2=FAILCODE;
+  header->y_u.Illss.l1=FAILCODE;
+
+  }
 #if DEBUG
   Yap_DirtyCps--;
   Yap_FreedCps++;
@@ -4732,7 +4737,7 @@ static void remove_dirty_clauses_from_index(yamop *header) {
         Yap_ErLogUpdIndex(clau);
         return;
       }
-      header->y_u.Illss.l1 = header->y_u.Illss.l2 = NULL;
+      header->y_u.Illss.l1 = header->y_u.Illss.l2 = FAILCODE;
       header->y_u.Illss.s = header->y_u.Illss.e = 0;
       return;
     }
@@ -5185,6 +5190,11 @@ static void add_to_index(struct intermediates *cint, int first,
       break;
     case _enter_lu_pred:
       ipc->y_u.Illss.s++;
+      if ( ipc->y_u.Illss.s == 1) {
+            ipc->y_u.Illss.l1 = ipc->y_u.Illss.l2 =cls->Code;
+             ipc = pop_path(&sp, cls, ap, cint);
+      break;
+        }
       icl = ipc->y_u.Illss.I;
       if (first) {
         if (ap->PredFlags & CountPredFlag)
@@ -5209,7 +5219,7 @@ static void add_to_index(struct intermediates *cint, int first,
         old->y_u.OtaLl.s = ap->ArityOfPE;
         ipc->y_u.Illss.l2 = end;
       }
-      ipc = pop_path(&sp, cls, ap, cint);
+         ipc = pop_path(&sp, cls, ap, cint);
       break;
     case _try_clause:
       /* I cannot expand a predicate that starts on a variable,
@@ -5757,13 +5767,19 @@ static void remove_from_index(PredEntry *ap, path_stack_entry *sp,
       break;
     case _enter_lu_pred:
       ipc->y_u.Illss.s--;
+      if (ipc->y_u.Illss.s==1) {
+        sp = kill_block(sp, ap);
+      } else  if (ipc->y_u.Illss.s==0){
+	sp = kill_block(sp, ap);
+      } else {
       ipc->y_u.Illss.e++;
 #if DEBUG
       Yap_DirtyCps++;
       Yap_LiveCps--;
-#endif
+  #endif
       sp = kill_clause(ipc, bg, lt, sp, ap);
-      ipc = pop_path(&sp, cls, ap, cint);
+    }
+     ipc = pop_path(&sp, cls, ap, cint);
       break;
       /* instructions type l */
     case _try_me:
@@ -5785,6 +5801,7 @@ static void remove_from_index(PredEntry *ap, path_stack_entry *sp,
       sp = push_path(sp, &(ipc->y_u.l.l), cls, cint);
       ipc = NEXTOP(ipc, l);
       break;
+      break;
     case _jump_if_nonvar:
       sp = push_path(sp, &(ipc->y_u.xll.l2), cls, cint);
       sp = cross_block(sp, &ipc->y_u.xll.l1, ap, cint);
@@ -5803,7 +5820,7 @@ static void remove_from_index(PredEntry *ap, path_stack_entry *sp,
       }
       if (IsPairTerm(cls->Tag)) {
         yamop *nipc = ipc->y_u.llll.l1;
-        if (IN_BETWEEN(bg, nipc, lt)) {
+       if (IN_BETWEEN(bg, nipc, lt)) {
           /* jump straight to clause */
           ipc->y_u.llll.l1 = FAILCODE;
           ipc = pop_path(&sp, cls, ap, cint);
