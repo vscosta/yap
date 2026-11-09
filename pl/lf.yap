@@ -1,4 +1,4 @@
- /*************************************************************************
+/*************************************************************************
 *									 *
 *	 YAP Prolog 							 *
 *									 *
@@ -15,6 +15,7 @@
 *									 *
 
 *************************************************************************/
+
 
  /**
 * @file lf.yap
@@ -148,11 +149,11 @@ working_directory(MyD0,MyD0),
     '$open_stream'(AbsPath, Opts, Stream),
     % % writeln('prepare_loop'),
     !,
-    '$prepare_loop'(Stream,AbsPath,LC),
+    '$prepare_loop'(Stream,AbsPath),
      % writeln(do_loop),
     '$do_loop'(Stream, Reconsult),
     % writeln(xlose),
-    '$close_stream'(Stream,AbsPath, Opts,LC, OldLoadVerbose,Verbose,T0,H0,D0,Source, OuterModule)
+    '$close_stream'(Stream,AbsPath, Opts, OldLoadVerbose,Verbose,T0,H0,D0,Source, OuterModule)
     ),
     (
 current_source_module(_, OuterModule),
@@ -166,11 +167,11 @@ working_directory(_,MyD0)
     set_stream(Stream,file_name(StreamName)),
     current_source_module(OuterModule, OuterModule),
     '$prepare_load_file'(StreamName,StreamName,OuterModule,Opts, OldLoadVerbose,Verbose,T0,H0,D0,Reconsult,Source),
-  '$prepare_loop'(Stream,StreamName,LC),
+  '$prepare_loop'(Stream,StreamName),
   b_getval('$consulting_file',NAbsPaths),
   b_setval('$consulting_file',[l(StreamName,Reconsult)|NAbsPaths]),
   '$do_loop'(Stream, Reconsult),
-  '$close_stream'(Stream, StreamName,Opts, LC,OldLoadVerbose,Verbose,T0,H0,D0,Source,OuterModule).
+  '$close_stream'(Stream, StreamName,Opts,OldLoadVerbose,Verbose,T0,H0,D0,Source,OuterModule).
 
 '$file_to_abs_path'(UserName,AbsPath, Opts) :-   
    ( '$memberchk'(expand(Expand),Opts) -> true ; Expand = true ),
@@ -235,9 +236,9 @@ working_directory(_,MyD0)
        ->
        working_directory(D,D)
      ;
-   file_directory_name(AbsPath,D)
-),
-   working_directory(_,D).
+   file_directory_name(AbsPath,ND),
+   working_directory(D,ND)
+).
 
 '$open_stream'(AbsPath, Opts, Stream) :-
     (
@@ -261,11 +262,11 @@ working_directory(_,MyD0)
      true
      ).
 
-'$prepare_loop'(Stream, AbsPath,LC) :-
+'$prepare_loop'(Stream, AbsPath) :-
     working_directory(Dir,Dir),
-    '$start_consult'(reconsult,AbsPath,Dir,Stream,LC).
+    '$start_consult'(reconsult,AbsPath,Dir,Stream,_LCnn).
 
-'$close_stream'(Stream, AbsPath,Opts, LC, OldLoadVerbose,Verbose,T0,H0,D0,_Source,OuterModule) :-
+'$close_stream'(Stream, AbsPath,Opts, OldLoadVerbose,Verbose,T0,H0,D0,_Source,OuterModule) :-
     (
       '$module'(AbsPath,InnerModule,_,_)
 	->
@@ -278,7 +279,7 @@ working_directory(_,MyD0)
     current_source_module(_,OuterModule) ,
     '$end_consult'(D0),
 
-    ignore('$exec_file_initialization_goals'(LC)),
+    ignore('$exec_file_initialization_goals'(AbsPath)),
     close(Stream).
 
     
@@ -449,7 +450,7 @@ strip_module(Fs,_M,S),
     working_directory(_Dir, Dir0).
 
 '$stream_and_dir'(AbsPath,Y,Dir,Stream) :-
-    absolute_file_name(AbsPath, Y, [access(read),file_type(prolog),file_errors(fail),solutions(first),expand(true)]),
+    absolute_file_name(AbsPath, Y, [access(read),file_type(prolog),file_errors(fail),solutions(firstfu),expand(true)]),
 open(Y,read,Stream),
 file_directory_name(Y, Dir).
 
