@@ -61,6 +61,9 @@ set(PL_BOOT_SOURCES
   ypp.yap
   )
 
+set_property( GLOBAL PROPERTY PL_FILES APPEND  ${PL_BOOT_Sources})
+
+
 add_to_dir(PL_BOOT_SOURCES ${YAP_INSTALL_DATADIR}/pl)
 
 if (ANDROID)
@@ -75,7 +78,6 @@ else ()
 
   file (REMOVE ${CMAKE_BINARY_DIR}/${YAP_STARTUP})
 
-
   add_custom_target(STARTUP ALL
     COMMAND yap-bin -B ${CMAKE_SOURCE_DIR}/pl/boot.yap
     VERBATIM
@@ -86,6 +88,17 @@ else ()
   #      WORKING_DIRECTORY ${CMAKE_BINARY_DIR})"
   #            DEPENDS Py4YAP ${PL_BOOT_SOURCES} yap-bin )
 
+  foreach (filename ${PL_BOOT_SOURCES})
+  add_custom_COMMAND(OUTPUT  ${CMAKE_BINARY_DIR}/cc/pl/${filename}.cpp 
+COMMAND yap-bin -L ${CMAKE_SOURCE_DIR}/docs/filter.yap -- ${filename} ${CMAKE_BINARY_DIR}/cc/pl/${filename}.cpp
+ x   DEPENDS ${filename}
+  )
+    list(APPEND PL_TARGETS ${CMAKE_BINARY_DIR}/cc/pl/${filename}.cpp )
+  endforeach()
+
+  add_custom_target(boot_docs
+  DEPENDS ${PL_TARGETS}
+  )
 
   install(FILES ${CMAKE_BINARY_DIR}/${YAP_STARTUP}
     DESTINATION ${YAP_INSTALL_DLLDIR})
@@ -96,3 +109,4 @@ endif()
 install(FILES ${PL_BOOT_SOURCES}
   DESTINATION ${YAP_INSTALL_DATADIR}/pl
   )
+

@@ -219,7 +219,6 @@ static Int start_debugger(USES_REGS1) {
   if (trueLocalPrologFlag(DEBUG_FLAG)) {
     LOCAL_DebEvent = true;
   }
-  setBooleanLocalPrologFlag(DEBUG_FLAG,true);
   return true;
 }
 
@@ -229,7 +228,6 @@ static Int stop_debugger(USES_REGS1) {
     fprintf(stderr,"Debugger already off\n");
   }
   #endif
-  setBooleanLocalPrologFlag(DEBUG_FLAG,false);
   LOCAL_DebEvent = false;
   return true;
 }

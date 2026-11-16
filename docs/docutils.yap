@@ -1,3 +1,4 @@
+
 %:- dynamic exported/2, defines_module/1.
 
 :- include(yapops).
@@ -146,19 +147,21 @@ sp(" ").
 sp("\t").
 sp("\n").
 
-
+/*
 pred2safe(Pred, String) :-
     string_codes(Pred,Chars),
     fetch_chars(Chars,Codes,[]),
     !,
     string_codes(String,Codes).
+*/
 pred2safe(Pred,Pred).
 
-    safe2pred(String,Pred) :-
+/*    safe2pred(String,Pred) :-
     string_codes(String,Codes),
     fetch_chars(Chars,Codes,[]),
     !,
     string_codes(Pred,Chars).
+*/
     safe2pred(String,String).
 
 fetch_chars([]) -->[], !.

@@ -82,7 +82,11 @@ followed by the failure of that call.
     %%
 
 :- meta_predicate('$undefp'(0)).
-   
+
+'$undefp0'(G0) :-
+    format(user_error, 'call to undefined predicate: ~w~n',[G0]),
+    fail.
+
 '$undefp'(G0) :-
     current_prolog_flag(unknown, Flag),
 '$exit_undefp',

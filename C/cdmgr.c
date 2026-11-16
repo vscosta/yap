@@ -2866,6 +2866,36 @@ static Int mk_proxy_predicate(USES_REGS1) { /* '$is_metapredicate'(+P)	 */
   return true;
 }
 
+static Int is_query_pack_predicate(USES_REGS1) { /* '$is_metapredicate'(+P)	 */
+  PredEntry *pe;
+  bool out;
+  pe = Yap_get_pred(Deref(ARG1), Deref(ARG2), "$is_meta");
+  if (EndOfPAEntr(pe))
+    return FALSE;
+  out = pe->ModuleOfPred != PROLOG_MODULE &&
+	(pe->PredFlags & QueryPackPredFlag) != 0;
+
+  return out;
+}
+static Int mk_query_pack_predicate(USES_REGS1) { /* '$is_metapredicate'(+P)	 */
+  PredEntry *pe;
+  Term t = Deref(ARG1);
+  Term tm = CurrentModule;
+  t = Yap_StripModule(t, &tm);
+  if (!IsApplTerm(t)) {
+    Yap_ThrowError(TYPE_ERROR_PREDICATE_INDICATOR, ARG1,
+                   "in query_pack_predicate/1");
+  }
+  arity_t ari = IntegerOfTerm(ArgOfTerm(2,t));
+  Term s = Yap_MkNewApplTerm(Yap_MkFunctor(RepAtom(AtomOfTerm(ArgOfTerm(1,t))), ari), ari);
+   pe = Yap_new_pred(s,  tm, false, "query_pack");
+  if (EndOfPAEntr(pe))
+
+    return FALSE;
+  pe->PredFlags |= QueryPackPredFlag;
+  return true;
+}
+
 static Int pred_exists(USES_REGS1) { /* '$pred_exists'(+P,+M)	 */
   PredEntry *pe;
   bool out;
@@ -4520,6 +4550,11 @@ void Yap_InitCdMgr(void) {
   Yap_InitCPred("$mk_proxy_predicate", 4, mk_proxy_predicate,
                 SafePredFlag);
   Yap_InitCPred("$is_proxy_predicate", 2, is_proxy_predicate,
+                TestPredFlag |
+                SafePredFlag);
+  Yap_InitCPred("query_pack", 1, mk_query_pack_predicate,
+                SafePredFlag);
+  Yap_InitCPred("$is_query_pack_predicate", 2, is_query_pack_predicate,
                 TestPredFlag |
                 SafePredFlag);
   Yap_InitCPred("$is_log_updatable", 2, p_is_log_updatable,

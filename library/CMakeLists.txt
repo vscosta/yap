@@ -59,6 +59,19 @@ INDEX.yap
   block_diagram.yap
   )
 
+  foreach (filename ${LIBRARY_PL})
+  add_custom_COMMAND(OUTPUT  ${CMAKE_BINARY_DIR}/cc/library/${filename}.cpp 
+    COMMAND yap-bin -l ${CMAKE_SOURCE_DIR}/docs/filter.yap -z main -- ${filename}> ${outfile}
+    DEPENDS ${filename}
+  )
+    list(APPEND PL_TARGETS ${CMAKE_BINARY_DIR}/cc/library/${filename}.cpp )
+  endforeach()
+
+  add_custom_target(library_docs
+  DEPENDS ${PL_TARGETS}
+  )
+
+list(APPEND PL_SOURCES ${LIBRARY_PL})
 
 add_subdirectory(dialect)
 add_subdirectory(clp)

@@ -752,7 +752,7 @@ unload_module(Mod) :-
 % remove imported modules
 unload_module(Mod) :-
      '$module'( _, Mod, _, Exports),
-    '$memberchk'( current_op(_Priority, Y, Op), Exports ),
+    '$memberchk'( current_op(_Priority, Y, Mod:Op), Exports ),
     op(0, Y, Mod:Op),
      fail.
 unload_module(Mod) :-

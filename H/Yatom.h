@@ -409,7 +409,7 @@ don't forget to also add in qly.h
   = (((uint64_t)1)<<20), //< has to synch before it can execute
  NumberDBPredFlag =(((uint64_t)1)<<19) , //< entry for an atom key
  AtomDBPredFlag = (((uint64_t)1)<<18),   //< entry for a number key
-//  GoalExPredFlag  =(((uint64_t)1)<<17) ((uint64_t)0x00020000) /// predicate that is
+ QueryPackPredFlag  =(((uint64_t)1)<<17), /// predicate that is
 // called by goal_expand
  TestPredFlag =(((uint64_t)1)<<16),     //< is a test (optim. comit)
  AsmPredFlag =(((uint64_t)1)<<15),      //< inline

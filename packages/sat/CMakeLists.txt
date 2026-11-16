@@ -66,5 +66,8 @@ endif()
 
 endif()
 
+    list(append PL_SOURCES satsolver.pl cnf.pl)
+
+  
   INSTALL(FILES satsolver.pl cnf.pl DESTINATION ${YAP_INSTALL_DATADIR})
 endif()

@@ -698,8 +698,13 @@ static void undef_goal(PredEntry *pe USES_REGS) {
       UNLOCKPE(19, PP);
     PP = NULL;
 #endif
+    }
+  if (!UndefHook) {
+    UndefHook =
+        RepPredProp(Yap_GetPredPropByFunc(FunctorUndefinedQuery, CurrentModule)); 
   }
-  if (      UndefHook->cs.p_code.NOfClauses == 0) {
+     
+  if ( !UndefHook ||     UndefHook->cs.p_code.NOfClauses == 0) {
 #if defined(YAPOR) || defined(THREADS)
     if (PP)
       UNLOCKPE(19, PP);
