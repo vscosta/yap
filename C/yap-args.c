@@ -119,14 +119,17 @@ static void init_globals(YAP_init_args *yap_init) {
     GLOBAL_AllowTrailExpansion = TRUE;
   }
   if (yap_init->PrologRCFile) {
-    Yap_PutValue(AtomConsultOnBoot,
+    Yap_SetGlobalVal(AtomConsultOnBoot,
 		 MkAtomTerm(Yap_LookupAtom(yap_init->PrologRCFile)));
     /*
       This must be done again after restore, as prolog_flags
       has been overwritten ....
     */
+    printf("ok\n");
     setBooleanGlobalPrologFlag(HALT_AFTER_CONSULT_FLAG,
 			       yap_init->HaltAfterBoot);
+  } else {
+    Yap_SetGlobalVal(AtomConsultOnBoot,TermNil);
   }
   if (yap_init->PrologTopLevelGoal) {
     Yap_PutValue(AtomTopLevelGoal,
@@ -1208,10 +1211,10 @@ GLOBAL_VFS = NULL;
   //
    CACHE_REGS
 
-    CurrentModule = PROLOG_MODULE;
+     CurrentModule = PROLOG_MODULE;
 
-  if (yap_init->QuietMode) {
-    setBooleanLocalPrologFlag(VERBOSE_LOAD_FLAG,
+   if (yap_init->QuietMode) {
+     setBooleanLocalPrologFlag(VERBOSE_LOAD_FLAG,
 			      false);
    }
   if (yap_init->PrologRCFile != NULL) {
@@ -1231,6 +1234,7 @@ GLOBAL_VFS = NULL;
   if (do_bootstrap || !try_restore ||
       !Yap_SavedInfo(Yap_INPUT_STARTUP, &minfo.Trail, &minfo.Stack,
 		     &minfo.Heap)) {
+
     init_globals(yap_init);
 
     start_modules();
