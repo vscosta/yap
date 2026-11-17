@@ -463,7 +463,6 @@
  *                                                                  *
  *									 *
  *************************************************************************/
-
 #ifdef SCCS
 static char SccsId[] = "%W% %G%";
 #endif
@@ -966,7 +965,7 @@ static void copy_back(ClauseDef *dest, CELL *pt, int max) {
         }
         pnt = pt + 2 * k;
         j = k;
-      } while (true);
+      } while (TRUE);
     }
     /* we don't need to do swap */
     tmp += 2;
@@ -988,7 +987,7 @@ static void sort_group(GroupDef *grp, CELL *top, struct intermediates *cint) {
 #else
   base = top;
   while (top + 2 * max > (CELL *)LOCAL_TrailTop) {
-    if (!Yap_growtrail(2 * max * CellSize, true)) {
+    if (!Yap_growtrail(2 * max * CellSize, TRUE)) {
       LOCAL_Error_Size = 2 * max * CellSize;
       save_machine_regs();
       siglongjmp(cint->CompilerBotch, 4);
@@ -1022,7 +1021,7 @@ static int is_regcopy(wamreg regs[MAX_REG_COPIES], int regs_count,
   int i = 0;
   while (i < regs_count) {
     if (regs[i] == copy) {
-      return true;
+      return TRUE;
     }
     i++;
   }
@@ -1170,7 +1169,7 @@ static void add_arg_info(ClauseDef *clause, PredEntry *ap, UInt argno) {
   } else {
     cl = clause->ucd.WorkPC;
   }
-  while (true) {
+  while (TRUE) {
     op_numbers op = Yap_op_from_opcode(cl->opc);
     switch (op) {
     case _glist_valx:
@@ -1545,7 +1544,7 @@ static UInt groups_in(ClauseDef *min, ClauseDef *max, GroupDef *grp,
         if (clp->Tag != (_var + 1) * sizeof(CELL))
           grp->VarClauses++;
         clp++;
-      } while (true);
+      } while (TRUE);
     } else {
       grp->VarClauses = 0;
       do {
@@ -1578,7 +1577,7 @@ static UInt groups_in(ClauseDef *min, ClauseDef *max, GroupDef *grp,
       save_machine_regs();
       siglongjmp(cint->CompilerBotch, 4);
 #else
-      if (!Yap_growtrail(sz, true)) {
+      if (!Yap_growtrail(sz, TRUE)) {
         LOCAL_Error_Size = sz;
         save_machine_regs();
         siglongjmp(cint->CompilerBotch, 4);
@@ -1892,7 +1891,7 @@ static UInt do_var_clauses(ClauseDef *c0, ClauseDef *cf, int var_group,
   labl = new_label(cint);
   Yap_emit(label_op, labl, Zero, cint);
   /*
-    add expand_node if var_group == true (jump on var) ||
+    add expand_node if var_group == TRUE (jump on var) ||
     var_group == FALSE (leaf node)
   */
   if (first && cint->CurrentPred->PredFlags & LogUpdatePredFlag) {
@@ -2160,7 +2159,7 @@ static UInt do_consts(GroupDef *grp, Term t, struct intermediates *cint,
         } else {
           ics->u_a.Label = do_compound_index(
 					     min, max, sreg, cint, compound_term, arity, argno, nxtlbl, first,
-					     last_arg, clleft, top, true);
+					     last_arg, clleft, top, TRUE);
         }
       } else if (ap->PredFlags & LogUpdatePredFlag) {
         ics->u_a.Label = suspend_indexing(min, max, cint->CurrentPred, cint);
@@ -2249,7 +2248,7 @@ static UInt do_funcs(GroupDef *grp, Term t, struct intermediates *cint,
                                        clleft, top, FALSE);
       else
         ifs->u_f.Label = do_blob_index(min, max, t, cint, argno, nxtlbl, first,
-                                       clleft, top, true);
+                                       clleft, top, TRUE);
 
     } else {
       CELL *sreg;
@@ -2261,7 +2260,7 @@ static UInt do_funcs(GroupDef *grp, Term t, struct intermediates *cint,
       }
       ifs->u_f.Label =
 	do_compound_index(min, max, sreg, cint, 0, ArityOfFunctor(f), argno,
-			  nxtlbl, first, last_arg, clleft, top, true);
+			  nxtlbl, first, last_arg, clleft, top, TRUE);
     }
     grp->FirstClause = min = max + 1;
   }
@@ -2298,7 +2297,7 @@ static UInt do_pair(GroupDef *grp, Term t, struct intermediates *cint,
   }
   return do_compound_index(min, max, (IsPairTerm(t) ? RepPair(t) : NULL), cint,
                            0, 2, argno, nxtlbl, first, last_arg, clleft, top,
-                           true);
+                           TRUE);
 }
 
 static void group_prologue(int compound_term, UInt argno, int first,
@@ -2425,7 +2424,7 @@ static UInt *do_nonvar_group(GroupDef *grp, Term t, UInt compound_term,
     return &(type_sw->VarEntry);
   } else {
     Yap_emit(label_op, labl, Zero, cint);
-    do_var_group(grp, cint, true, first, clleft, nxtlbl, ap->ArityOfPE + 1);
+    do_var_group(grp, cint, TRUE, first, clleft, nxtlbl, ap->ArityOfPE + 1);
     return NULL;
   }
 }
@@ -2442,9 +2441,9 @@ static UInt do_optims(GroupDef *group, int ngroups, UInt fail_l, ClauseDef *min,
     sp[0] = (CELL)(group[0].FirstClause->Tag);
     sp[1] = (CELL)(group[1].FirstClause->Code);
     sp[2] = do_var_clauses(group[0].FirstClause, group[1].LastClause, FALSE,
-                           cint, true, 0, (CELL)FAILCODE,
+                           cint, TRUE, 0, (CELL)FAILCODE,
                            cint->CurrentPred->ArityOfPE + 1);
-    sp[3] = do_var_clauses(min, group[1].LastClause, FALSE, cint, true, 0,
+    sp[3] = do_var_clauses(min, group[1].LastClause, FALSE, cint, TRUE, 0,
                            (CELL)FAILCODE, cint->CurrentPred->ArityOfPE + 1);
     return labl;
   }
@@ -2458,7 +2457,7 @@ static int cls_info(ClauseDef *min, ClauseDef *max, UInt argno) {
   while (cl <= max) {
     add_info(cl, argno);
     if (cl->Tag == (_var + 1) * sizeof(CELL)) {
-      found_pvar = true;
+      found_pvar = TRUE;
     }
     /*    if (IsVarTerm(cl->Tag)) cl->Tag = (CELL)NULL; */
     cl++;
@@ -2644,7 +2643,7 @@ static UInt do_index(ClauseDef *min, ClauseDef *max, struct intermediates *cint,
         do_var_group(group, cint, argno == 1, first, left_clauses, nextlbl,
                      ap->ArityOfPE + 1);
       } else {
-        do_nonvar_group(group, t, 0, NULL, 0, labl, cint, argno, first, true,
+        do_nonvar_group(group, t, 0, NULL, 0, labl, cint, argno, first, TRUE,
                         nextlbl, left_clauses, top);
       }
     }
@@ -2675,7 +2674,7 @@ static int several_tags(ClauseDef *min, ClauseDef *max) {
   while (min < max) {
     min++;
     if (!IsAtomOrIntTerm(min->Tag) || min->Tag != tag)
-      return true;
+      return TRUE;
   }
   return FALSE;
 }
@@ -2737,7 +2736,7 @@ static UInt do_compound_index(ClauseDef *min0, ClauseDef *max0, Term *sreg,
       /* ok, we are doing a sub-argument */
       /* process group */
 
-      found_index = true;
+      found_index = TRUE;
       ret_lab = new_label(cint);
       top = (CELL *)(group + 1);
       if (do_nonvar_group(group, (sreg == NULL ? 0L : Deref(sreg[i])), i + 1,
@@ -2850,7 +2849,7 @@ static void init_clauses(ClauseDef *cl, PredEntry *ap) {
       if (scl->ClCode == ap->cs.p_code.LastClause)
         return;
       scl = scl->ClNext;
-    } while (true);
+    } while (TRUE);
   }
 }
 
@@ -2913,7 +2912,7 @@ static UInt compile_index(struct intermediates *cint) {
     init_clauses(cint->cls, ap);
   }
   res = do_index(cint->cls, cint->cls + (NClauses - 1), cint, 1, (UInt)FAILCODE,
-                 true, 0, top);
+                 TRUE, 0, top);
   return res;
 }
 
@@ -2923,8 +2922,6 @@ static void CleanCls(struct intermediates *cint) {
     Yap_FreeCodeSpace((ADDR)cint->cls);
   }
 #endif
-  TR=(tr_fr_ptr)LOCAL_TrailBase +cint->deltaTR;
-
   cint->cls = NULL;
 }
 
@@ -2939,13 +2936,13 @@ yamop *Yap_PredIsIndexable(PredEntry *ap, UInt NSlots, yamop *next_pc) {
   cint.blks = NULL;
   cint.cls = NULL;
   LOCAL_Error_Size = 0;
-  cint.deltaTR=  TR-(tr_fr_ptr)LOCAL_TrailBase;
+
   if ((setjres = sigsetjmp(cint.CompilerBotch, 0)) == 3) {
     restore_machine_regs();
     recover_from_failed_susp_on_cls(&cint, 0);
     if (!Yap_dogc(PASS_REGS1)) {
       CleanCls(&cint);
-      Yap_ThrowError(RESOURCE_ERROR_STACK, TermNil, LOCAL_ErrorMessage);
+      Yap_Error(RESOURCE_ERROR_STACK, TermNil, LOCAL_ErrorMessage);
       return FAILCODE;
     }
   } else if (setjres == 2) {
@@ -2953,7 +2950,7 @@ yamop *Yap_PredIsIndexable(PredEntry *ap, UInt NSlots, yamop *next_pc) {
     LOCAL_Error_Size = recover_from_failed_susp_on_cls(&cint, LOCAL_Error_Size);
     if (!Yap_growheap(FALSE, LOCAL_Error_Size, NULL)) {
       CleanCls(&cint);
-      Yap_ThrowError(RESOURCE_ERROR_HEAP, TermNil, LOCAL_ErrorMessage);
+      Yap_Error(RESOURCE_ERROR_HEAP, TermNil, LOCAL_ErrorMessage);
       return NULL;
     }
   } else if (setjres == 4) {
@@ -2961,14 +2958,14 @@ yamop *Yap_PredIsIndexable(PredEntry *ap, UInt NSlots, yamop *next_pc) {
     recover_from_failed_susp_on_cls(&cint, 0);
     if (!Yap_growtrail(LOCAL_Error_Size, FALSE)) {
       CleanCls(&cint);
-      Yap_ThrowError(RESOURCE_ERROR_TRAIL, TermNil, LOCAL_ErrorMessage);
+      Yap_Error(RESOURCE_ERROR_TRAIL, TermNil, LOCAL_ErrorMessage);
       return NULL;
     }
   } else if (setjres != 0) {
     restore_machine_regs();
     recover_from_failed_susp_on_cls(&cint, 0);
     if (!Yap_growheap(FALSE, LOCAL_Error_Size, NULL)) {
-      Yap_ThrowError(RESOURCE_ERROR_HEAP, TermNil, LOCAL_ErrorMessage);
+      Yap_Error(RESOURCE_ERROR_HEAP, TermNil, LOCAL_ErrorMessage);
       CleanCls(&cint);
       return NULL;
     }
@@ -2985,8 +2982,6 @@ if (ap->PredFlags & (LogUpdatePredFlag|MultiFileFlag)) {
       (yamop *)(&(ap->OpcodeOfPred));
   ap->PredFlags |= UndefPredFlag;
 }
-TR=(tr_fr_ptr)LOCAL_TrailBase +cint.deltaTR;
-
       ap->PredFlags &= ~IndexedPredFlag;
 return ap->CodeOfPred;
 
@@ -2996,7 +2991,7 @@ return ap->CodeOfPred;
   ap->cs.p_code.TrueCodeOfPred = ap->CodeOfPred =
   ap->cs.p_code.FirstClause;
   ap->PredFlags &= ~ IndexedPredFlag;
-  return ap->CodeOfPred;
+return ap->CodeOfPred;
  
 }
   Yap_BuildMegaClause(ap);
@@ -3022,7 +3017,7 @@ return ap->CodeOfPred;
       if (!Yap_growheap(FALSE, LOCAL_Error_Size, NULL)) {
         Yap_ReleaseCMem(&cint);
         CleanCls(&cint);
-        Yap_ThrowError(RESOURCE_ERROR_HEAP, TermNil, LOCAL_ErrorMessage);
+        Yap_Error(RESOURCE_ERROR_HEAP, TermNil, LOCAL_ErrorMessage);
         return NULL;
       }
       goto restart_index;
@@ -3118,7 +3113,7 @@ static ClauseDef *install_clauses(ClauseDef *cls, PredEntry *ap,
     yamop *cd = mcl->ClCode;
 
     if (stack[0].pos == 0) {
-      while (true) {
+      while (TRUE) {
         cls->Code = cls->CurrentCode = cd;
         cls->Tag = 0;
         cls++;
@@ -3128,7 +3123,7 @@ static ClauseDef *install_clauses(ClauseDef *cls, PredEntry *ap,
         }
       }
     }
-    while (true) {
+    while (TRUE) {
       cls->Code = cls->CurrentCode = cd;
       sp = install_clause(cls, ap, stack);
       /* we reached a matching clause */
@@ -3144,7 +3139,7 @@ static ClauseDef *install_clauses(ClauseDef *cls, PredEntry *ap,
     StaticClause *cl = ClauseCodeToStaticClause(beg);
 
     if (stack[0].pos == 0) {
-      while (true) {
+      while (TRUE) {
         cls->Code = cls->CurrentCode = cl->ClCode;
         cls->Tag = 0;
         cls++;
@@ -3154,7 +3149,7 @@ static ClauseDef *install_clauses(ClauseDef *cls, PredEntry *ap,
         cl = cl->ClNext;
       }
     }
-    while (true) {
+    while (TRUE) {
       cls->Code = cls->CurrentCode = cl->ClCode;
       sp = install_clause(cls, ap, stack);
       /* we reached a matching clause */
@@ -3175,7 +3170,7 @@ static ClauseDef *install_clauseseq(ClauseDef *cls, PredEntry *ap,
   istack_entry *sp = stack;
 
   if (stack[0].pos == 0) {
-    while (true) {
+    while (TRUE) {
       if (*beg) {
         cls->Code = cls->CurrentCode = *beg;
         cls->Tag = 0;
@@ -3187,7 +3182,7 @@ static ClauseDef *install_clauseseq(ClauseDef *cls, PredEntry *ap,
       }
     }
   }
-  while (true) {
+  while (TRUE) {
     if (*beg) {
       cls->Code = cls->CurrentCode = *beg;
       sp = install_clause(cls, ap, stack);
@@ -3264,7 +3259,7 @@ static ClauseDef *install_log_upd_clauses(ClauseDef *cls, PredEntry *ap,
   istack_entry *sp = stack;
 
   if (stack[0].pos == 0) {
-    while (true) {
+    while (TRUE) {
       cls->Code = cls->CurrentCode = beg;
       cls->Tag = 0;
       cls++;
@@ -3274,7 +3269,7 @@ static ClauseDef *install_log_upd_clauses(ClauseDef *cls, PredEntry *ap,
       beg = ClauseCodeToLogUpdClause(beg)->ClNext->ClCode;
     }
   }
-  while (true) {
+  while (TRUE) {
     cls->Code = cls->CurrentCode = beg;
     sp = install_log_upd_clause(cls, ap, stack);
     /* we reached a matching clause */
@@ -3294,35 +3289,33 @@ static ClauseDef *install_log_upd_clauseseq(ClauseDef *cls, PredEntry *ap,
   istack_entry *sp = stack;
 
   if (stack[0].pos == 0) {
-    while (true) {
+    while (TRUE) {
       if (beg) {
         cls->Code = cls->CurrentCode = *beg;
         cls->Tag = 0;
         cls++;
       }
       beg++;
-           if (beg == end) {
-        return cls - 1;
-           }
-    }
-    }
-    while (true) {
-     ClauseDef * cls0= cls;
-      if (*beg) {
-	cls->Code = cls->CurrentCode = *beg;
-	sp = install_log_upd_clause(cls, ap, stack);
-	/* we reached a matching clause */
-	if (!sp->pos && (sp[-1].val == 0L ||    cls->Tag == sp[-1].val)) {
-	  cls++;
-	}
-      }
-      beg++;
       if (beg == end) {
-	return cls0;
+        return cls - 1;
       }
     }
+  }
+  while (TRUE) {
+    if (*beg) {
+      cls->Code = cls->CurrentCode = *beg;
+      sp = install_log_upd_clause(cls, ap, stack);
+      /* we reached a matching clause */
+      if (!sp->pos && (sp[-1].val == 0L || cls->Tag == sp[-1].val)) {
+        cls++;
+      }
+    }
+    beg++;
+    if (beg == end) {
+      return cls - 1;
+    }
+  }
 }
-
 
 static void reinstall_log_upd_clauses(ClauseDef *cls, ClauseDef *end,
                                       PredEntry *ap, istack_entry *stack) {
@@ -3494,30 +3487,27 @@ static yamop **expand_index(struct intermediates *cint) {
   istack_entry *stack, *sp;
   ClauseDef *max;
   int NClauses;
-  extern long long vsc_count;
-  vsc_count++;  /* last clause to experiment with */
+  /* last clause to experiment with */
   yamop *ipc;
   /* labp should point at the beginning of the sequence */
   yamop **labp = NULL;
   ClausePointer parentcl;
   Term t = TermNil, *s_reg = NULL;
-  int is_last_arg = true;
+  int is_last_arg = TRUE;
   int argno = 1;
-  int isfirstcl = true;
+  int isfirstcl = TRUE;
   /* this is will be used as a new PC */
   CELL *top = (CELL *)TR;
   UInt arity = 0;
   UInt lab, fail_l, clleft, i = 0;
   int is_lu = ap->PredFlags & LogUpdatePredFlag;
   yamop *e_code = (yamop *)&(ap->cs.p_code.ExpandCode);
-  bool too_deep = false;
 
   ipc = ap->cs.p_code.TrueCodeOfPred;
   first = ap->cs.p_code.FirstClause;
   NClauses = ap->cs.p_code.NOfClauses;
   sp = stack = (istack_entry *)top;
   cint->i_labelno = 1;
-  cint->deltaTR = TR - (tr_fr_ptr)LOCAL_TrailBase;
   stack[0].pos = 0;
   /* try to refine the interval using the indexing code */
   cint->term_depth = cint->last_index_new_depth = cint->last_depth_size = 0L;
@@ -3603,7 +3593,7 @@ static yamop **expand_index(struct intermediates *cint) {
       break;
     case _trust:
       /* we should never be here */
-      Yap_ThrowError(SYSTEM_ERROR_COMPILER, TermNil, "found trust in expand_index");
+      Yap_Error(SYSTEM_ERROR_COMPILER, TermNil, "found trust in expand_index");
       labp = NULL;
       ipc = NULL;
       break;
@@ -3787,7 +3777,6 @@ static yamop **expand_index(struct intermediates *cint) {
       parentcl = index_jmp(parentcl, parentcl, ipc, is_lu, e_code);
       break;
     case _switch_on_sub_arg_type:
-      too_deep = true;
       i = ipc->y_u.sllll.s;
       t = Deref(s_reg[i]);
       if (i != arity - 1)
@@ -3863,8 +3852,6 @@ static yamop **expand_index(struct intermediates *cint) {
         ae = lookup_c(t, ipc->y_u.sssl.l, ipc->y_u.sssl.s);
       }
 
-      if (ae->Tag == 0L) {
-      }
       labp = &(ae->u_a.labp);
       if (ae->u_a.labp == e_code) {
         /* we found it */
@@ -3894,7 +3881,7 @@ static yamop **expand_index(struct intermediates *cint) {
       break;
     default:
       if (alt == NULL) {
-        Yap_ThrowError(SYSTEM_ERROR_COMPILER, t,
+        Yap_Error(SYSTEM_ERROR_COMPILER, t,
                   "unexpected instruction %d at expand_index ", op);
         labp = NULL;
         ipc = NULL;
@@ -3956,7 +3943,7 @@ static yamop **expand_index(struct intermediates *cint) {
     /* ok, we know how many clauses */
     yamop *ipc = *labp;
     /* check all slots, not just the ones with values */
-    COUNT nclauses = ipc->y_u.sssllp.s2;
+    COUNT nclauses = ipc->y_u.sssllp.s1;
     yamop **clp = (yamop **)NEXTOP(ipc, sssllp);
 
     cint->expand_block = ipc;
@@ -4024,23 +4011,20 @@ static yamop **expand_index(struct intermediates *cint) {
 #endif
   }
   /* don't count last clause if you don't have to */
- //  if (alt && max->Code == last)
- //   max--;
+  if (alt && max->Code == last)
+    max--;
   if (max < cint->cls && labp != NULL) {
-   *labp = FAILCODE;
-    TR=(tr_fr_ptr)LOCAL_TrailBase +cint->deltaTR;
-  return labp;
-}
-if (!max->Code)
-  max--;
- #if USE_SYSTEM_MALLOC
+    *labp = FAILCODE;
+    return labp;
+  }
+#if USE_SYSTEM_MALLOC
   cint->freep = (char *)HR;
 #else
   cint->freep = (char *)(max + 1);
 #endif
   cint->CodeStart = cint->BlobsStart = cint->cpc = cint->icpc = NULL;
 
-  if ((!IsVarTerm(sp[-1].val) && sp > stack) && !too_deep) {
+  if (!IsVarTerm(sp[-1].val) && sp > stack) {
     if (IsAtomOrIntTerm(sp[-1].val)) {
       if (s_reg == NULL) { /* we have not yet looked into terms */
         lab = do_index(cint->cls, max, cint, argno + 1, fail_l, isfirstcl,
@@ -4102,7 +4086,6 @@ if (!max->Code)
   if (labp && !(lab & 1)) {
     *labp = (yamop *)lab; /* in case we have a single clause */
   }
-  TR=(tr_fr_ptr)LOCAL_TrailBase +cint->deltaTR;
   return labp;
 }
 
@@ -4115,12 +4098,10 @@ static yamop *ExpandIndex(PredEntry *ap, int ExtraArgs,
   yap_error_descriptor_t *old, new;
   bool ex_mode;
 
-
   cint.blks = NULL;
   cint.cls = NULL;
   cint.code_addr = NULL;
   cint.label_offset = NULL;
-  cint.deltaTR = TR-(tr_fr_ptr)LOCAL_TrailBase;
   if ((cb = sigsetjmp(cint.CompilerBotch, 0)) == 3) {
     CACHE_REGS
       restore_machine_regs();
@@ -4157,7 +4138,7 @@ static yamop *ExpandIndex(PredEntry *ap, int ExtraArgs,
 #if defined(YAPOR) || defined(THREADS)
       }
 #endif
-      Yap_ThrowError(RESOURCE_ERROR_HEAP, TermNil, LOCAL_ErrorMessage);
+      Yap_Error(RESOURCE_ERROR_HEAP, TermNil, LOCAL_ErrorMessage);
       CleanCls(&cint);
       return FAILCODE;
     }
@@ -4237,7 +4218,7 @@ static yamop *ExpandIndex(PredEntry *ap, int ExtraArgs,
     if ((indx_out = Yap_assemble(ASSEMBLING_EINDEX, TermNil, ap, FALSE, &cint,
                                  cint.i_labelno + 1)) == NULL) {
       if (!Yap_growheap(FALSE, LOCAL_Error_Size, NULL)) {
-        Yap_ThrowError(RESOURCE_ERROR_HEAP, TermNil, LOCAL_ErrorMessage);
+        Yap_Error(RESOURCE_ERROR_HEAP, TermNil, LOCAL_ErrorMessage);
         Yap_ReleaseCMem(&cint);
         CleanCls(&cint);
    if (old) {
@@ -4308,7 +4289,7 @@ static yamop *ExpandIndex(PredEntry *ap, int ExtraArgs,
   if (old) {
       LOCAL_ActiveError = old;
   }
-   return indx_out;
+  return indx_out;
 }
 
 yamop *Yap_ExpandIndex(PredEntry *ap, UInt nargs) {
@@ -4407,6 +4388,7 @@ static yamop *pop_path(path_stack_entry **spp, ClauseDef *clp, PredEntry *ap,
                        struct intermediates *cint) {
   path_stack_entry *sp = *spp;
   yamop *nipc;
+
   while ((--sp)->flag != pc_entry)
     ;
   *spp = sp;
@@ -4433,7 +4415,7 @@ static int table_fe_overflow(yamop *pc, Functor f) {
       if (csw->Tag == f)
         return FALSE;
     }
-    return true;
+    return TRUE;
   } else {
     COUNT free = pc->y_u.sssl.s - pc->y_u.sssl.e;
     return (!free || pc->y_u.sssl.s / free > 4);
@@ -4450,7 +4432,7 @@ static int table_ae_overflow(yamop *pc, Term at) {
       if (csw->Tag == at)
         return FALSE;
     }
-    return true;
+    return TRUE;
   } else {
     COUNT free = pc->y_u.sssl.s - pc->y_u.sssl.e;
     return (!free || pc->y_u.sssl.s / free > 4);
@@ -4676,14 +4658,14 @@ static LogUpdClause *find_last_clause(yamop *start) {
 
 static void remove_clause_from_index(yamop *header, LogUpdClause *cl) {
   yamop **prevp = &(header->y_u.Illss.l1);
-  yamop *curp = header->y_u.Illss.l1,  *ocurp = NULL;
+  yamop *curp = header->y_u.Illss.l1;
 
   if (curp->y_u.OtaLl.d == cl) {
     yamop *newp = curp->y_u.OtaLl.n;
     newp->opc = curp->opc;
     *prevp = newp;
   } else {
-    yamop *ocurp0 = curp;
+    yamop *ocurp = NULL, *ocurp0 = curp;
 
     while (curp && curp->y_u.OtaLl.d != cl) {
       ocurp = curp;
@@ -4698,13 +4680,8 @@ static void remove_clause_from_index(yamop *header, LogUpdClause *cl) {
       ocurp->opc = curp->opc;
     ocurp->y_u.OtILl.n = curp->y_u.OtaLl.n;
     ocurp->y_u.OtILl.block = curp->y_u.OtILl.block;
-  } 
-  header->y_u.Illss.e--;
-  if (ocurp == curp) {
-  header->y_u.Illss.l2=FAILCODE;
-  header->y_u.Illss.l1=FAILCODE;
-
   }
+  header->y_u.Illss.e--;
 #if DEBUG
   Yap_DirtyCps--;
   Yap_FreedCps++;
@@ -4750,7 +4727,7 @@ static void remove_dirty_clauses_from_index(yamop *header) {
         Yap_ErLogUpdIndex(clau);
         return;
       }
-      header->y_u.Illss.l1 = header->y_u.Illss.l2 = FAILCODE;
+      header->y_u.Illss.l1 = header->y_u.Illss.l2 = NULL;
       header->y_u.Illss.s = header->y_u.Illss.e = 0;
       return;
     }
@@ -4764,7 +4741,7 @@ static void remove_dirty_clauses_from_index(yamop *header) {
     return;
   previouscurp = curp;
   curp = curp->y_u.OtaLl.n;
-  while (true) {
+  while (TRUE) {
     if ((cl = curp->y_u.OtaLl.d)->ClFlags & ErasedMask) {
       yamop *ocurp = curp;
 
@@ -4827,7 +4804,7 @@ static path_stack_entry *kill_clause(yamop *ipc, yamop *bg, yamop *lt,
   /* weird case ????? */
   if (!start->y_u.Illss.s) {
     /* ERROR */
-    Yap_ThrowError(SYSTEM_ERROR_INTERNAL, TermNil, "Illss.s == 0 %p", ipc);
+    Yap_Error(SYSTEM_ERROR_INTERNAL, TermNil, "Illss.s == 0 %p", ipc);
     return sp;
   }
   if (start->y_u.Illss.s == 1) {
@@ -5017,7 +4994,7 @@ static int compacta_expand_clauses(yamop *ipc) {
     while (end > start) {
       *--end = NULL;
     }
-    return true;
+    return TRUE;
   }
   return FALSE;
 }
@@ -5041,7 +5018,7 @@ static int compactz_expand_clauses(yamop *ipc) {
     while (start < end) {
       *start++ = NULL;
     }
-    return true;
+    return TRUE;
   }
   return FALSE;
 }
@@ -5111,7 +5088,7 @@ static void nullify_expand_clause(yamop *ipc, path_stack_entry *sp,
     yamop **st = (yamop **)NEXTOP(ipc, sssllp);
     while ((--sp)->flag != block_entry)
       ;
-    while (true) {
+    while (TRUE) {
       if (*st && *st != cls->Code) {
         *sp->uip.cle.entry_code = *st;
         recover_ecls_block(ipc);
@@ -5181,7 +5158,7 @@ static void add_to_index(struct intermediates *cint, int first,
   /* last clause to experiment with */
   PredEntry *ap = cint->CurrentPred;
   yamop *ipc = ap->cs.p_code.TrueCodeOfPred;
-  int group1 = true;
+  int group1 = TRUE;
   yamop *alt = NULL;
   UInt current_arity = 0;
   LogUpdIndex *icl = NULL;
@@ -5203,11 +5180,6 @@ static void add_to_index(struct intermediates *cint, int first,
       break;
     case _enter_lu_pred:
       ipc->y_u.Illss.s++;
-      if ( ipc->y_u.Illss.s == 1) {
-            ipc->y_u.Illss.l1 = ipc->y_u.Illss.l2 =cls->Code;
-             ipc = pop_path(&sp, cls, ap, cint);
-      break;
-        }
       icl = ipc->y_u.Illss.I;
       if (first) {
         if (ap->PredFlags & CountPredFlag)
@@ -5232,7 +5204,7 @@ static void add_to_index(struct intermediates *cint, int first,
         old->y_u.OtaLl.s = ap->ArityOfPE;
         ipc->y_u.Illss.l2 = end;
       }
-         ipc = pop_path(&sp, cls, ap, cint);
+      ipc = pop_path(&sp, cls, ap, cint);
       break;
     case _try_clause:
       /* I cannot expand a predicate that starts on a variable,
@@ -5386,10 +5358,10 @@ static void add_to_index(struct intermediates *cint, int first,
       ipc = pop_path(&sp, cls, ap, cint);
       break;
     case _switch_on_arg_type:
-      sp = push_path(sp, &(ipc->y_u.xllll.l4), cls, cint);
-      sp = kill_block(sp, ap);
+     sp = kill_block(sp, ap);
       ipc = pop_path(&sp, cls, ap, cint);
       break;
+      sp = push_path(sp, &(ipc->y_u.xllll.l4), cls, cint);
       if (ap->PredFlags & LogUpdatePredFlag) {
         add_head_info(cls, Yap_regtoregno(ipc->y_u.xllll.x));
       } else {
@@ -5444,11 +5416,10 @@ static void add_to_index(struct intermediates *cint, int first,
       }
       break;
     case _switch_on_sub_arg_type:
-      sp = push_path(sp, &(ipc->y_u.xllll.l4), cls, cint);
       sp = kill_block(sp, ap);
       ipc = pop_path(&sp, cls, ap, cint);
       break;
-      sp = push_path(sp, &(ipc->y_u.sllll.l4), cls, cint);
+     sp = push_path(sp, &(ipc->y_u.sllll.l4), cls, cint);
       add_arg_info(cls, ap, ipc->y_u.sllll.s + 1);
       if (IsPairTerm(cls->Tag)) {
         yamop *nipc = ipc->y_u.sllll.l1;
@@ -5628,6 +5599,7 @@ void Yap_AddClauseToIndex(PredEntry *ap, yamop *beg, int first) {
   path_stack_entry *stack, *sp;
   int cb;
   struct intermediates cint;
+
   if (!(ap->PredFlags & LogUpdatePredFlag)) {
     if (ap->PredFlags & IndexedPredFlag)
       Yap_RemoveIndexation(ap);
@@ -5786,19 +5758,13 @@ static void remove_from_index(PredEntry *ap, path_stack_entry *sp,
       break;
     case _enter_lu_pred:
       ipc->y_u.Illss.s--;
-      if (ipc->y_u.Illss.s==1) {
-        sp = kill_block(sp, ap);
-      } else  if (ipc->y_u.Illss.s==0){
-	sp = kill_block(sp, ap);
-      } else {
       ipc->y_u.Illss.e++;
 #if DEBUG
       Yap_DirtyCps++;
       Yap_LiveCps--;
-  #endif
+#endif
       sp = kill_clause(ipc, bg, lt, sp, ap);
-    }
-     ipc = pop_path(&sp, cls, ap, cint);
+      ipc = pop_path(&sp, cls, ap, cint);
       break;
       /* instructions type l */
     case _try_me:
@@ -5820,7 +5786,6 @@ static void remove_from_index(PredEntry *ap, path_stack_entry *sp,
       sp = push_path(sp, &(ipc->y_u.l.l), cls, cint);
       ipc = NEXTOP(ipc, l);
       break;
-      break;
     case _jump_if_nonvar:
       sp = push_path(sp, &(ipc->y_u.xll.l2), cls, cint);
       sp = cross_block(sp, &ipc->y_u.xll.l1, ap, cint);
@@ -5839,7 +5804,7 @@ static void remove_from_index(PredEntry *ap, path_stack_entry *sp,
       }
       if (IsPairTerm(cls->Tag)) {
         yamop *nipc = ipc->y_u.llll.l1;
-       if (IN_BETWEEN(bg, nipc, lt)) {
+        if (IN_BETWEEN(bg, nipc, lt)) {
           /* jump straight to clause */
           ipc->y_u.llll.l1 = FAILCODE;
           ipc = pop_path(&sp, cls, ap, cint);
@@ -5877,12 +5842,12 @@ static void remove_from_index(PredEntry *ap, path_stack_entry *sp,
       }
       break;
     case _switch_list_nl:
-      sp = kill_block(sp, ap);
-      ipc = pop_path(&sp, cls, ap, cint);
-      break;
     case _switch_on_arg_type:
       sp = push_path(sp, &(ipc->y_u.xllll.l4), cls, cint);
-      if (ap->PredFlags & LogUpdatePredFlag) {
+       sp = kill_block(sp, ap);
+      ipc = pop_path(&sp, cls, ap, cint);
+      break;
+     if (ap->PredFlags & LogUpdatePredFlag) {
         add_head_info(cls, Yap_regtoregno(ipc->y_u.xllll.x));
       } else {
         add_info(cls, Yap_regtoregno(ipc->y_u.xllll.x));
@@ -5928,7 +5893,10 @@ static void remove_from_index(PredEntry *ap, path_stack_entry *sp,
       break;
     case _switch_on_sub_arg_type:
       sp = push_path(sp, &(ipc->y_u.sllll.l4), cls, cint);
-      add_arg_info(cls, ap, ipc->y_u.sllll.s + 1);
+       sp = kill_block(sp, ap);
+      ipc = pop_path(&sp, cls, ap, cint);
+      break;
+    add_arg_info(cls, ap, ipc->y_u.sllll.s + 1);
       if (IsPairTerm(cls->Tag)) {
         yamop *nipc = ipc->y_u.sllll.l1;
         if (IN_BETWEEN(bg, nipc, lt)) {
@@ -6057,7 +6025,7 @@ static void remove_from_index(PredEntry *ap, path_stack_entry *sp,
       break;
     default:
       if (IN_BETWEEN(bg, ipc, lt)) {
-        sp = kill_unsafe_block(sp, op, ap, true, true, cls);
+        sp = kill_unsafe_block(sp, op, ap, TRUE, TRUE, cls);
       }
       ipc = pop_path(&sp, cls, ap, cint);
     }
@@ -6240,7 +6208,7 @@ LogUpdClause *Yap_FollowIndexingCode(PredEntry *ap, yamop *ipc, yhandle_t yht,
   yamop **jlbl = NULL;
 #endif
   pred_flags_t lu_pred = ap->PredFlags & LogUpdatePredFlag;
-  int unbounded = true;
+  int unbounded = TRUE;
 
   if (ap->ModuleOfPred != IDB_MODULE) {
     if (ap->ArityOfPE) {
@@ -6328,7 +6296,7 @@ LogUpdClause *Yap_FollowIndexingCode(PredEntry *ap, yamop *ipc, yhandle_t yht,
       if (lu_pred)
         return lu_clause(ipc->y_u.Otapl.d, ap);
       else
-        return (LogUpdClause *)static_clause(ipc->y_u.Otapl.d, ap, true);
+        return (LogUpdClause *)static_clause(ipc->y_u.Otapl.d, ap, TRUE);
     case _retry2:
     case _retry3:
     case _retry4:
@@ -6336,7 +6304,7 @@ LogUpdClause *Yap_FollowIndexingCode(PredEntry *ap, yamop *ipc, yhandle_t yht,
       if (lu_pred)
         return lu_clause(ipc->y_u.l.l, ap);
       else
-        return (LogUpdClause *)static_clause(ipc->y_u.l.l, ap, true);
+        return (LogUpdClause *)static_clause(ipc->y_u.l.l, ap, TRUE);
     case _retry_me:
       update_clause_choice_point(ipc->y_u.Otapl.d, ap_pc PASS_REGS);
       ipc = NEXTOP(ipc, Otapl);
@@ -6364,7 +6332,7 @@ LogUpdClause *Yap_FollowIndexingCode(PredEntry *ap, yamop *ipc, yhandle_t yht,
       if (lu_pred)
         return lu_clause(ipc->y_u.Otapl.d, ap);
       else
-        return (LogUpdClause *)static_clause(ipc->y_u.Otapl.d, ap, true);
+        return (LogUpdClause *)static_clause(ipc->y_u.Otapl.d, ap, TRUE);
     case _profiled_trust_me:
     case _trust_me:
     case _count_trust_me:
@@ -6699,7 +6667,7 @@ LogUpdClause *Yap_FollowIndexingCode(PredEntry *ap, yamop *ipc, yhandle_t yht,
 	break;
       }
       t = Yap_DoubleP_key(s_reg);
-      blob_term = true;
+      blob_term = TRUE;
       ipc = NEXTOP(ipc, e);
       break;
     case _index_long:
@@ -6708,7 +6676,7 @@ LogUpdClause *Yap_FollowIndexingCode(PredEntry *ap, yamop *ipc, yhandle_t yht,
 	break;
       }
       t = Yap_IntP_key(s_reg);
-      blob_term = true;
+      blob_term = TRUE;
       ipc = NEXTOP(ipc, e);
       break;
     case _switch_on_cons:
@@ -6880,7 +6848,7 @@ LogUpdClause *Yap_NthClause(PredEntry *ap, Int ncls) {
   } else {
     ARG2 = MkVarTerm();
   }
-  while (true) {
+  while (TRUE) {
     op_numbers op = Yap_op_from_opcode(ipc->opc);
 
     switch (op) {

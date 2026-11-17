@@ -936,9 +936,8 @@ IF (WITH_CLPBN)
 ENDIF (WITH_CLPBN)
 
 IF (WITH_CPLINT)
-    if (WITH_CUDD and CUDD_FOUND)
+
         #add_subDIRECTORY(packages/cplint)
-    endif()
 ENDIF (WITH_CPLINT)
 
 

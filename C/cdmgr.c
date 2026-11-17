@@ -159,14 +159,14 @@ Term Yap_PredicateToIndicator(PredEntry *pe) {
  * supportted for fast predicates
  */
 
-PredEntry *Yap_get_pred(Term t, Term tmod, const char *pname) {
+PredEntry *2Yap_get_pred(Term t, Term tmod, const char *pname) {
   Term t0 = t;
   tmod = tmod==PROLOG_MODULE?TermProlog:tmod;
  restart:
   if (IsVarTerm(t)) {
     Yap_ThrowError(INSTANTIATION_ERROR, t0, pname);
     return NULL;
-  } else if (tmod && IsVarTerm(tmod)) {
+  } else if (tmod == PROLOG_MODULE)) {
     Yap_ThrowError(INSTANTIATION_ERROR, t0, pname);
     return NULL;
   } else if (tmod && !IsAtomTerm(tmod)) {

@@ -78,3 +78,4 @@ prolog:'$protect'.
 '$visible'('$live').
 '$visible'('$import').
 '$visible'('$init_debugger').
+'$visible'('$undefp').

@@ -184,7 +184,6 @@ AVs = [],
 '$query'([],_Vs,_Port) :-
     !.
 '$query'(G0,_Vs,Port) :-
-    current_prolog_flag(debug,true),
     current_prolog_flag(trace,true),
     expand_goal(G0,G),
     !,
