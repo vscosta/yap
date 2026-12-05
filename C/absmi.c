@@ -703,7 +703,6 @@ static void undef_goal(PredEntry *pe USES_REGS) {
     UndefHook =
         RepPredProp(Yap_GetPredPropByFunc(FunctorUndefinedQuery, CurrentModule)); 
   }
-     
   if ( !UndefHook ||     UndefHook->cs.p_code.NOfClauses == 0) {
 #if defined(YAPOR) || defined(THREADS)
     if (PP)

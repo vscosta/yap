@@ -394,9 +394,9 @@ static inline size_t indexingDepth(void) {
 
 static inline Term gcTrace(void) { return GLOBAL_Flags[GC_TRACE_FLAG].at; }
 
-Term Yap_UnknownFlag(Term mod);
+extern Term Yap_UnknownFlag(Term mod);
 
-bool rmdot(Term inp);
+extern bool rmdot(Term inp);
 
 #define Yap_ArgListToVector(l, def, n, a, e)				\
   Yap_ArgListToVector__(__FILE__, __FUNCTION__, __LINE__, l, def, n, a, e)
