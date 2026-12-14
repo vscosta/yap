@@ -215,8 +215,10 @@ INLINE_ONLY bool IsFloatTerm(Term t) {
 #define MkLongIntTerm(fl) __MkLongIntTerm((fl)PASS_REGS)
 
 INLINE_ONLY Term __MkLongIntTerm(Int x  USES_REGS) {
-    union float_words {
-       double val;
+    /* reinterpret the bits: converting through double lost precision for
+       |x| > 2^53 */
+    union {
+      Int val;
       uint64_t s;
     } u;
     u.val = x;
@@ -229,8 +231,8 @@ INLINE_ONLY Term __MkLongIntTerm(Int x  USES_REGS) {
 
 INLINE_ONLY Int LongIntOfTerm(Term t) {
     union {
-       double val;
-      Int s;
+      uint64_t s;
+      Int val;
     } u;
     CELL* pt = RepAppl(t);
     u.s = ((pt[1]>>8)&MASK32B)|((pt[2]<<8)&(MASK32B<<32));
@@ -509,10 +511,12 @@ static inline CELL Yap_IntP_key(CELL *pt) {
 static inline CELL Yap_Int_key(Term t) { return Yap_IntP_key(RepAppl(t) + 1); }
 
 static inline CELL Yap_DoubleP_key(CELL *pt) {
-#if SIZEOF_DOUBLE1 == 2 * SIZEOF_INT_P
+#if SIZEOF_DOUBLE == 2 * SIZEOF_INT_P
   CELL val = pt[0] ^ pt[1];
 #else
-  CELL val = pt[0];
+  /* fold the exponent/high mantissa bits in: "round" doubles such as
+     0.1 and 0.2 only differ there */
+  CELL val = pt[0] ^ (pt[0] >> 32) ^ (pt[0] >> 52);
 #endif
   return MkIntTerm(val & (MAX_ABS_INT - 1));
 }

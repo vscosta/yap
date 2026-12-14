@@ -408,13 +408,19 @@ PredEntry *Yap_new_pred(Term t, Term tmod, bool mkLU, const char *pname) {
 
 static CELL * BlobTermInCodeAdjust(CELL *t) {
   CACHE_REGS
-  return t + LOCAL_ClDiff;
+  /* LOCAL_ClDiff is a displacement in bytes, not in cells */
+  return (CELL *)((char *)t + LOCAL_ClDiff);
 }
 
 static Term ConstantTermAdjust(Term t) {
   if (IsAtomTerm(t))
     return AtomTermAdjust(t);
   if (IsIntTerm(t)) return t;
+  if (IsApplTerm(t)) {
+    /* floats, long ints, etc. live in the clause itself: relocate them */
+    CACHE_REGS
+    return AbsAppl((CELL *)((char *)RepAppl(t) + LOCAL_ClDiff));
+  }
   return DBGroundTermAdjust(t);
 }
 
@@ -444,9 +450,9 @@ void Yap_BuildMegaClause(PredEntry *ap) {
       return; /* no mega clause, sorry */
     if (cl->ClSize != sz)
       return; /* no mega clause, sorry */
+    has_blobs |= (cl->ClFlags & HasBlobsMask);
     if (cl->ClCode == ap->cs.p_code.LastClause)
       break;
-    has_blobs |= (cl->ClFlags & HasBlobsMask);
     cl = cl->ClNext;
   }
   /* ok, we got the chance for a mega clause */

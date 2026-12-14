@@ -313,41 +313,35 @@ static int format_print_str(int sno, Int size, bool has_size, Term args,
   Term arghd;
   if (IsStringTerm(args)) {
     const unsigned char *pt = UStringOfTerm(args);
-    while ((!has_size || size > 0) && pt && *pt ) {
+    while ((!has_size || size > 0) && pt && *pt) {
       utf8proc_int32_t ch;
+      int off = get_utf8(pt, -1, &ch);
 
-      if ((pt += get_utf8(pt, -1, &ch)) > 0) {
-	f_putc(sno, ch);
-      }	    
-    }
-    if (has_size) {
-      while (size>0) {
-	size--;
-	f_putc(sno, ' ');
-      }
+      if (off <= 0)
+        break;
+      pt += off;
+      f_putc(sno, ch);
+      size--;
     }
   } else if (IsAtomTerm(args)) {
     if (args == TermNil) {
       return true;
     }
-    int off;
     const unsigned char *pt = RepAtom(AtomOfTerm(args))->UStrOfAE;
-    utf8proc_int32_t ch;
-    while ( (!has_size || size > 0) &&
-	    pt && *pt &&
-	    (off=get_utf8(pt, -1, &ch)>0 && ch != '\0') )
-      {
-	if (off > 0) {
-	  f_putc(sno, ch);
-	  pt += off;
-	  size--;
-	} else if (off < 0) {
-	  Yap_ThrowError(SYNTAX_ERROR_ENCODING,args,NULL);
-	}
+    while ((!has_size || size > 0) && pt && *pt) {
+      utf8proc_int32_t ch;
+      int off = get_utf8(pt, -1, &ch);
+
+      if (off < 0) {
+        format_clean_up(sno, finfo->sno0, finfo);
+        Yap_ThrowError(SYNTAX_ERROR_ENCODING, args, NULL);
+        return false;
       }
-    while (size>0) {
+      if (off == 0 || ch == '\0')
+        break;
+      pt += off;
+      f_putc(sno, ch);
       size--;
-      f_putc(sno, ' ');
     }
   } else {
     bool maybe_chars = true, maybe_codes = true;
@@ -376,7 +370,7 @@ static int format_print_str(int sno, Int size, bool has_size, Term args,
 	unsigned char *fptr = RepAtom(AtomOfTerm(arghd))->UStrOfAE;
 	int ch;
 	int off = get_utf8(fptr, -1, &ch);
-	if (off <0) {
+		if (off <0 || fptr[off] != '\0') {
 	  format_clean_up(sno, finfo->sno0, finfo);
 	  Yap_ThrowError(TYPE_ERROR_TEXT, arghd, "~s expects a list of chars ");
 	  return false;
@@ -448,39 +442,48 @@ CACHE_REGS
 
 #define TMP_STRING_SIZE 1024
 
+/* print the digit string in tmpbase. For 'd' and 'D', repeats is the number
+   of digits after the decimal point, and 'D' also groups the integer part in
+   threes. For 'r' and 'R' the digits are copied (upper case for 'R'). */
 static void
 format_integer(int command, int (*f_putc)(int, wchar_t), int repeats, char *tmpbase,  int sno)
 {
   char *ptr = tmpbase;
-  ssize_t siz;
+  ssize_t siz, i;
+
   if (tmpbase[0] == '-') {
     f_putc(sno, (int) '-');
     ptr++;
   }
   siz = strlen(ptr);
-  if (command == 'D' && repeats >= siz) {
+  if (command != 'd' && command != 'D') {
+    for (i = 0; i < siz; i++) {
+      int ch = ptr[i];
+      if (command == 'R' && ch >= 'a' && ch <= 'z')
+        ch += 'A'-'a';
+      f_putc(sno, ch);
+    }
+    return;
+  }
+  if (repeats < 0)
+    repeats = 0;
+  if (siz <= repeats) {
+    /* no integer part: 0.00ddd */
     f_putc(sno, (int) '0');
     f_putc(sno, (int) '.');
-    while (repeats > siz) {
-      if (command == 'D' && (repeats-siz)%3 == 0)
-	f_putc(sno, (int) '.');
+    for (i = siz; i < repeats; i++)
       f_putc(sno, (int) '0');
-      repeats--;
-    }
-    repeats = 0;
+    for (i = 0; i < siz; i++)
+      f_putc(sno, (int) ptr[i]);
+    return;
   }
-  int siz0=siz;
-  while (siz > 0) {
-    if ((command == 'D'||command == 'd') &&siz == repeats) {
+  for (i = 0; i < siz; i++) {
+    ssize_t left = siz-repeats-i; /* integer digits still to print */
+    if (left == 0)
       f_putc(sno, (int) '.');
-    } else if (command == 'D' && (siz-repeats) % 3 == 0  && siz0>siz) {
+    else if (command == 'D' && i > 0 && left > 0 && left % 3 == 0)
       f_putc(sno, (int) ',');
-    }
-    int ch = *ptr++;
-    if (command == 'R' && ch >= 'a' && ch <= 'z')
-      ch += 'A'-'a';
-    f_putc(sno, (int) (ch));
-    siz--;
+    f_putc(sno, (int) ptr[i]);
   }
 }
 
@@ -585,13 +588,13 @@ static Int doformat(volatile Term otail, volatile Term oargs,
     targs = Malloc(tsz * sizeof(Term));
     do {
       tnum = format_copy_args(args, targs, tsz, sno, finfo);
-      if (tnum == FORMAT_COPY_ARGS_ERROR ||
-	  tnum == FORMAT_COPY_ARGS_OVERFLOW) {
+      if (tnum == FORMAT_COPY_ARGS_OVERFLOW) {
+	tsz *= 2;
+	targs = Realloc(targs, tsz * sizeof(Term));
+	continue;
+      } else if (tnum == FORMAT_COPY_ARGS_ERROR) {
 	format_clean_up(sno0, sno, finfo);
 	return false;
-      } else if (tnum == tsz) {
-	tsz += 128;
-	targs = Realloc(targs, tsz * sizeof(Term));
       }
       break;
     } while (true);
@@ -621,10 +624,14 @@ static Int doformat(volatile Term otail, volatile Term oargs,
       /* start command */
       fptr += get_utf8(fptr, -1, &ch);
       if (ch == '*') {
-	if (!targs)
-	  return false;
-	fptr += get_utf8(fptr, -1, &ch);
-	has_repeats = TRUE;
+	if (!targs || targ >= tnum) {
+		  format_clean_up(sno, sno0, finfo);
+		  Yap_ThrowError(DOMAIN_ERROR_FORMAT_CONTROL_SEQUENCE, MkIntTerm(fptr-fstr),
+				 "command ~* in format %s has no argument", fstr);
+		  return false;
+		}
+		fptr += get_utf8(fptr, -1, &ch);
+		has_repeats = TRUE;
 	repeats = fetch_index_from_args(targs[targ++]);
 	if (repeats == -1) {
 	  format_clean_up(sno, sno0, finfo);
@@ -696,11 +703,7 @@ static Int doformat(volatile Term otail, volatile Term oargs,
 	Float fl;
 	char *ptr;
 	char fmt[32];
-	if (targ+1 > tnum) {
-	  format_clean_up(sno, sno0, finfo);
-	  Yap_ThrowError(DOMAIN_ERROR_FORMAT_CONTROL_SEQUENCE, targs[targ-1], "command ~c in format %s",
-			 ch, fstr);
-	}
+	TOO_FEW_ARGUMENTS(1, false);
 	t = targs[targ++];
 	if (IsVarTerm(t)) {
 	  format_clean_up(sno, sno0, finfo);
@@ -734,16 +737,20 @@ static Int doformat(volatile Term otail, volatile Term oargs,
 	ptr[0] = ch;
 	ptr[1] = '\0';
         {
-          char tmp1[repeats+11];
-	  unsigned char *uptr = (unsigned char *) tmp1;
-#if HAVE_SNPRINTF
-	  snprintf(tmp1, repeats + 10, fmt, fl);
-#else
-	  sprintf(tmp1, fmt, fl);
-#endif
-	  while ((uptr += get_utf8(uptr, -1, &ch)) && ch != 0)
-	    f_putc(sno, ch);
-	}
+		  int len = snprintf(NULL, 0, fmt, fl);
+		  char *tmp1 = len < 0 ? NULL : (char *)malloc(len + 1);
+		  char *q;
+
+		  if (!tmp1) {
+		    format_clean_up(sno, sno0, finfo);
+		    Yap_ThrowError(RESOURCE_ERROR_HEAP, t, "command %c in format %s", ch, fstr);
+		    return false;
+		  }
+		  snprintf(tmp1, len + 1, fmt, fl);
+		  for (q = tmp1; *q; q++)
+		    f_putc(sno, (int)(unsigned char)*q);
+		  free(tmp1);
+		}
 	break;
       case 'd':
       case 'D': {
@@ -772,8 +779,7 @@ static Int doformat(volatile Term otail, volatile Term oargs,
       case 'r':
       case 'R': {
 	Int numb, radix, dig ;
-	UInt divfactor = 1 ;
-	wchar_t och;
+
 	int command = ch;
 	/* print a decimal, using weird . stuff */
 	TOO_FEW_ARGUMENTS(1,false);
@@ -804,33 +810,23 @@ static Int doformat(volatile Term otail, volatile Term oargs,
 	} else {
 	  char tmp1[1025];
 	  char *ptr = tmp1;
-	  numb = IntegerOfTerm(t);
-          if (numb < 0) {
-            numb = -numb;
-            *ptr++='-';
-          }
-          if (numb == 0) {
-            *ptr++ = '0';
-          } else {
-            divfactor = 1;
-            while (radix *divfactor <=
-                   numb)
-              divfactor *= radix;
+		  UInt un;
+		  char rev[72];
+		  int nd = 0;
 
-            while (true)  {
-	      dig = numb / divfactor;
-	      if (dig >= 10)
-
-                och = dig-10+'a';
-	      else
-		och = dig+'0';
-              *ptr++ = och;
-              if (divfactor == 1)
-		break;
-              numb %= divfactor;
-              divfactor /= radix;
-	    }
-	  }
+		  numb = IntegerOfTerm(t);
+		  if (numb < 0) {
+		    un = -(UInt)numb;
+		    *ptr++ = '-';
+		  } else
+		    un = (UInt)numb;
+		  do {
+		    dig = un % radix;
+		    rev[nd++] = dig >= 10 ? dig-10+'a' : dig+'0';
+		    un /= radix;
+		  } while (un);
+		  while (nd)
+		    *ptr++ = rev[--nd];
 	  *ptr = '\0';
 	  format_integer( command, f_putc, repeats, tmp1, sno);
 	}
@@ -850,13 +846,8 @@ static Int doformat(volatile Term otail, volatile Term oargs,
       }
 	break;
       case 'i':
-	if (targ +1> tnum || has_repeats) {
-	  format_clean_up(sno, finfo->sno0, finfo);
-	  Yap_ThrowError(DOMAIN_ERROR_FORMAT_CONTROL_SEQUENCE, targs[targ-1],
-			 "command ~c in format %s", ch,
-			 fstr);
-	}
-	targ++;
+	TOO_FEW_ARGUMENTS(1, has_repeats);
+		targ++;
 	break;
       case 'k':
 	TOO_FEW_ARGUMENTS(1, has_repeats);
@@ -868,7 +859,8 @@ static Int doformat(volatile Term otail, volatile Term oargs,
 	Yap_CloseSlots(sl);
 	break;
       case '@': {
-	t = targs[targ++];
+		TOO_FEW_ARGUMENTS(1, has_repeats);
+		t = targs[targ++];
 	yhandle_t sl0 = Yap_StartSlots(), s1 = Yap_PushHandle(ARG1),
 	sl = Yap_InitSlots(tnum - targ, targs + targ);
 
@@ -997,38 +989,27 @@ static Int doformat(volatile Term otail, volatile Term oargs,
 	finfo->gapi=0;
 	break;
       case 't': {
-	Yap_flush(sno);
-	finfo->gap[finfo->gapi].log = GLOBAL_Stream[sno].charcount;
+	if (finfo->gapi >= (int)(sizeof(finfo->gap)/sizeof(finfo->gap[0]))) {
+		  format_clean_up(sno, sno0, finfo);
+		  Yap_ThrowError(DOMAIN_ERROR_FORMAT_CONTROL_SEQUENCE, MkIntTerm(fptr-fstr),
+				 "too many ~t fill points in one column in format %s", fstr);
+		  return false;
+		}
+		Yap_flush(sno);
+		finfo->gap[finfo->gapi].log = GLOBAL_Stream[sno].charcount;
 	if (has_repeats)
 	  finfo->gap[finfo->gapi].filler = repeats;
 	else
 	  finfo->gap[finfo->gapi].filler = ' ';
 	finfo->gapi++;
       }
-	break;
-
-	if (tnum <= 8)
-	  targs = NULL;
-	if (IsAtomTerm(tail)) {
-	  fstr = NULL;
-	}
-	{
-	  Term ta[2];
-	  ta[0] = otail;
-	  ta[1] = oargs;
-	  format_clean_up(sno, sno0, finfo);
-	  Yap_ThrowError(LOCAL_Error_TYPE,
-			 Yap_MkApplTerm(Yap_MkFunctor(AtomFormat, 2), 2, ta),
-			 "arguments to format");
-	}
+			break;
+      default:
+		format_clean_up(sno, sno0, finfo);
+		Yap_ThrowError(DOMAIN_ERROR_FORMAT_CONTROL_SEQUENCE, MkIntTerm(fptr-fstr),
+			       "unknown directive ~%c in format %s", ch, fstr);
+		return false;
       }
-	if (!alloc_fstr)
-	  fstr = NULL;
-	if (tnum == 0) {
-	  targs = NULL;
-	}
-	format_clean_up(sno, sno0, finfo);
-	return false;
       }
       /* ok, now we should have a command */
     } else {
@@ -1110,40 +1091,71 @@ static Int doformat(volatile Term otail, volatile Term oargs,
     int old_out = LOCAL_c_output_stream;
     int output_stream;
     Term tin = Deref(ARG1);
-    Functor f;
-    bool out;
+    Functor f = NULL;
+    Int out;
     bool mem_stream = false;
-    yhandle_t hdl = Yap_PushHandle(tin);
+    yhandle_t hdl;
+
     if (IsVarTerm(tin)) {
-      Yap_ThrowError(INSTANTIATION_ERROR, tin, "with_output_to/3");
+      Yap_ThrowError(INSTANTIATION_ERROR, tin, "with_output_to/2");
       return false;
     }
+    hdl = Yap_PushHandle(tin);
     if (IsApplTerm(tin) && (f = FunctorOfTerm(tin))) {
-      if (f == FunctorAtom || f == FunctorString || f == FunctorCodes1 ||
+      if (f == FunctorAtom || f == FunctorString1 || f == FunctorCodes1 ||
 	  f == FunctorCodes || f == FunctorChars1 || f == FunctorChars) {
 	output_stream =Yap_open_buf_write_stream(-1, LOCAL_encoding);
 	mem_stream = true;
       }
     }
     if (!mem_stream) {
-      output_stream = Yap_CheckStream(ARG1, Output_Stream_f, "format/3");
-      f = NIL;
+      output_stream = Yap_CheckStream(ARG1, Output_Stream_f, "with_output_to/2");
+      f = NULL;
     }
     if (output_stream == -1) {
+      Yap_CloseHandles(hdl);
       return false;
     }
     LOCAL_c_output_stream = output_stream;
-    out = Yap_Execute(Deref(ARG2) PASS_REGS);
-    LOCAL_c_output_stream = old_out;
-    if (mem_stream) {
-      Term tat;
-      Term inp = Yap_GetFromHandle(hdl);
-      if (out) {
-	tat = Yap_memStreamToTerm(output_stream, f, inp);
-	out = Yap_unify(tat, ArgOfTerm(1, inp));
+    /* Yap_Execute only sets the goal up; we need it run to completion.
+       An exception would unwind past this frame, so run the goal under
+       catch/3, put the output stream back, and only then rethrow. */
+    {
+      Term ts[3];
+      yhandle_t hex;
+
+      ts[1] = MkVarTerm();
+      hex = Yap_PushHandle(ts[1]);
+      ts[0] = Deref(ARG2);
+      ts[2] = MkAtomTerm(AtomTrue);
+      out = Yap_execute_goal(Yap_MkApplTerm(Yap_MkFunctor(AtomCatch, 3), 3, ts),
+			     0, CurrentModule, true);
+      LOCAL_c_output_stream = old_out;
+      ts[1] = Deref(Yap_GetFromHandle(hex));
+      if (!IsVarTerm(ts[1]) || Yap_HasException(PASS_REGS1)) {
+	if (mem_stream)
+	  Yap_CloseStream(output_stream);
+	Yap_CloseHandles(hdl);
+	if (!IsVarTerm(ts[1])) {
+	  Term th = ts[1];
+	  Yap_execute_goal(Yap_MkApplTerm(Yap_MkFunctor(AtomThrow, 1), 1, &th),
+			   0, CurrentModule, true);
+	} else {
+	  Yap_RaiseException();
+	}
+	return false;
       }
     }
-    Yap_CloseStream(output_stream);
+    if (mem_stream) {
+      Term inp = Yap_GetFromHandle(hdl);
+      if (out) {
+	Term tat = Yap_memStreamToTerm(output_stream, f, inp);
+	out = Yap_unify(tat, ArgOfTerm(1, inp));
+      }
+      /* only close the stream we opened; a caller's stream stays open */
+      Yap_CloseStream(output_stream);
+    }
+    Yap_CloseHandles(hdl);
     return out;
   }
 
@@ -1166,48 +1178,62 @@ static Int doformat(volatile Term otail, volatile Term oargs,
     }
     if (output_stream == -1) {
       pop_text_stack(l);
+      Yap_CloseHandles(hl);
       return false;
     } else {
-      Term out = doformat(tf, tas, l, output_stream PASS_REGS);
+      Int out = doformat(tf, tas, l, output_stream PASS_REGS);
       pop_text_stack(l);
 
       if (IsApplTerm(tout)) {
-	      
+	if (!out && (f == FunctorAtom || f == FunctorString1 ||
+		     f == FunctorChars || f == FunctorChars1 ||
+		     f == FunctorCodes || f == FunctorCodes1)) {
+	  /* format failed or raised: do not unify with partial output */
+	  Yap_CloseStream(output_stream);
+	  Yap_CloseHandles(hl);
+	  return false;
+	}
 	if (f == FunctorAtom) {
 	  const char *s =Yap_MemExportStreamPtr( output_stream);
 	  Term rc = MkAtomTerm(Yap_LookupAtom(s));
-	  out = Yap_unify(rc,ArgOfTerm(1,ARG1));
+	  out = Yap_unify(rc,ArgOfTerm(1,tout));
 	  Yap_CloseStream(output_stream);
+	  Yap_CloseHandles(hl);
 	  return out;
 	}else if ( f == FunctorString1) {
 	  const char *s =Yap_MemExportStreamPtr( output_stream);
 	  Term rc = MkStringTerm((s));
-	  out = Yap_unify(rc,ArgOfTerm(1,ARG1));
+	  out = Yap_unify(rc,ArgOfTerm(1,tout));
 	  Yap_CloseStream(output_stream);
+	  Yap_CloseHandles(hl);
 	  return out;
 	}else if ( f == FunctorChars) {
 	  const unsigned char *s = (const unsigned char*)Yap_MemExportStreamPtr( output_stream);
-	  Term rc = Yap_UTF8ToDiffListOfChars(s,ArgOfTerm(2,ARG1) PASS_REGS);
-	  out = Yap_unify(rc,ArgOfTerm(1,ARG1));
+	  Term rc = Yap_UTF8ToDiffListOfChars(s,ArgOfTerm(2,tout) PASS_REGS);
+	  out = Yap_unify(rc,ArgOfTerm(1,tout));
 	  Yap_CloseStream(output_stream);
+	  Yap_CloseHandles(hl);
 	  return out;
 	}else if ( f == FunctorChars1) {
 	  const char *s =Yap_MemExportStreamPtr( output_stream);
 	  Term rc = Yap_CharsToListOfAtoms(s,ENC_ISO_UTF8 PASS_REGS);
-	  out = Yap_unify(rc,ArgOfTerm(1,ARG1));
+	  out = Yap_unify(rc,ArgOfTerm(1,tout));
 	  Yap_CloseStream(output_stream);
+	  Yap_CloseHandles(hl);
 	  return out;
 	}else if ( f == FunctorCodes1) {
 	  const char *s =Yap_MemExportStreamPtr( output_stream);
 	  Term rc = Yap_CharsToListOfCodes(s,ENC_ISO_UTF8 PASS_REGS);
-	  out = Yap_unify(rc,ArgOfTerm(1,ARG1));
+	  out = Yap_unify(rc,ArgOfTerm(1,tout));
 	  Yap_CloseStream(output_stream);
+	  Yap_CloseHandles(hl);
 	  return out;
 	}else if ( f == FunctorCodes) {
 	  const unsigned char *s =(const unsigned char*)Yap_MemExportStreamPtr( output_stream);
-	  Term rc = Yap_UTF8ToDiffListOfCodes(s,ArgOfTerm(2,ARG1) PASS_REGS);
-	  out = Yap_unify(rc,ArgOfTerm(1,ARG1));
+	  Term rc = Yap_UTF8ToDiffListOfCodes(s,ArgOfTerm(2,tout) PASS_REGS);
+	  out = Yap_unify(rc,ArgOfTerm(1,tout));
 	  Yap_CloseStream(output_stream);
+	  Yap_CloseHandles(hl);
 	  return out;
 	}
       }

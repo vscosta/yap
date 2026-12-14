@@ -3169,33 +3169,23 @@ static ClauseDef *install_clauseseq(ClauseDef *cls, PredEntry *ap,
                                     yamop **end) {
   istack_entry *sp = stack;
 
-  if (stack[0].pos == 0) {
-    while (TRUE) {
-      if (*beg) {
-        cls->Code = cls->CurrentCode = *beg;
-        cls->Tag = 0;
-        cls++;
-      }
-      beg++;
-      if (beg == end) {
-        return cls - 1;
-      }
-    }
-  }
-  while (true) {
-    if (*beg) {
-      cls->Code = cls->CurrentCode = *beg;
+  /* slots of removed clauses are NULL */
+  for (; beg < end; beg++) {
+    if (!*beg)
+      continue;
+    cls->Code = cls->CurrentCode = *beg;
+    if (stack[0].pos == 0) {
+      cls->Tag = 0;
+      cls++;
+    } else {
       sp = install_clause(cls, ap, stack);
       /* we reached a matching clause */
       if (!sp->pos && (sp[-1].val == 0L || cls->Tag == sp[-1].val)) {
         cls++;
       }
     }
-    beg++;
-    if (beg == end) {
-      return cls - 1;
-    }
   }
+  return cls - 1;
 }
 
 static void reinstall_clauses(ClauseDef *cls, ClauseDef *end, PredEntry *ap,
@@ -3287,35 +3277,25 @@ static ClauseDef *install_log_upd_clauseseq(ClauseDef *cls, PredEntry *ap,
                                             istack_entry *stack, yamop **beg,
                                             yamop **end) {
   istack_entry *sp = stack;
+  ClauseDef *first = cls;
 
-  if (stack[0].pos == 0) {
-    while (true) {
-      if (beg) {
-        cls->Code = cls->CurrentCode = *beg;
-        cls->Tag = 0;
+  /* slots of removed clauses are NULL */
+  for (; beg < end; beg++) {
+    if (!*beg)
+      continue;
+    cls->Code = cls->CurrentCode = *beg;
+    if (stack[0].pos == 0) {
+      cls->Tag = 0;
+      cls++;
+    } else {
+      sp = install_log_upd_clause(cls, ap, stack);
+      /* we reached a matching clause */
+      if (!sp->pos && (sp[-1].val == 0L || cls->Tag == sp[-1].val)) {
         cls++;
       }
-      beg++;
-           if (beg == end) {
-        return cls - 1;
-           }
     }
-    }
-    while (true) {
-     ClauseDef * cls0= cls;
-      if (*beg) {
-	cls->Code = cls->CurrentCode = *beg;
-	sp = install_log_upd_clause(cls, ap, stack);
-	/* we reached a matching clause */
-	if (!sp->pos && (sp[-1].val == 0L ||    cls->Tag == sp[-1].val)) {
-	  cls++;
-	}
-      }
-      beg++;
-      if (beg == end) {
-	return cls0;
-      }
-    }
+  }
+  return cls - 1 >= first ? cls - 1 : first - 1;
 }
 
 
@@ -3945,8 +3925,9 @@ static yamop **expand_index(struct intermediates *cint) {
   if (Yap_op_from_opcode((*labp)->opc) == _expand_clauses) {
     /* ok, we know how many clauses */
     yamop *ipc = *labp;
-    /* check all slots, not just the ones with values */
-    COUNT nclauses = ipc->y_u.sssllp.s2;
+    /* check all slots, not just the ones with values: removed clauses
+       leave NULL holes in the array */
+    COUNT nclauses = ipc->y_u.sssllp.s1;
     yamop **clp = (yamop **)NEXTOP(ipc, sssllp);
 
     cint->expand_block = ipc;
@@ -4014,8 +3995,8 @@ static yamop **expand_index(struct intermediates *cint) {
 #endif
   }
   /* don't count last clause if you don't have to */
- //  if (alt && max->Code == last)
- //   max--;
+  if (alt && max >= cint->cls && max->Code == last)
+    max--;
   if (max < cint->cls && labp != NULL) {
    *labp = FAILCODE;
     return labp;
@@ -4813,17 +4794,11 @@ static path_stack_entry *kill_clause(yamop *ipc, yamop *bg, yamop *lt,
     return sp;
   }
   if (start->y_u.Illss.s == 1) {
-    /* we need to discover which clause is left and then die */
-    path_stack_entry *nsp;
-    find_last_clause(start->y_u.Illss.l1);
-
-    nsp = sp;
-    while ((--nsp)->flag != block_entry)
-      ;
-    /* make us point straight at clause */
-    *sp->uip.cle.entry_code = FAILCODE;
-    Yap_kill_iblock(sp->uip.cle.block, nsp->uip.cle.block, ap);
-    return sp;
+    /* only one clause is left in this sub-index: drop the block, and make
+       the entry that led here ask for the index to be rebuilt.  Pointing it
+       at FAILCODE (as was done before) made the remaining clause
+       unreachable through this index. */
+    return kill_block(sp + 1, ap);
   } else {
     if (
 #if MULTIPLE_STACKS
@@ -5088,18 +5063,25 @@ static void nullify_expand_clause(yamop *ipc, path_stack_entry *sp,
     }
     st++;
   }
-  /* if the block has a single element */
+  /* If the block has a single element, make its entry point straight at
+     the clause.  This is only valid when the recorded block entry is a
+     slot that points at this very node; otherwise it is, e.g., the pointer
+     to a switch table, which must not be overwritten. */
   if (ipc->y_u.sssllp.s2 == 1) {
     yamop **st = (yamop **)NEXTOP(ipc, sssllp);
-    while ((--sp)->flag != block_entry)
+    yamop **end = st + ipc->y_u.sssllp.s1;
+    path_stack_entry *bsp = sp;
+
+    while ((--bsp)->flag != block_entry)
       ;
-    while (TRUE) {
-      if (*st && *st != cls->Code) {
-        *sp->uip.cle.entry_code = *st;
-        recover_ecls_block(ipc);
-        return;
+    if (bsp->uip.cle.entry_code && *bsp->uip.cle.entry_code == ipc) {
+      for (; st < end; st++) {
+        if (*st && *st != cls->Code) {
+          *bsp->uip.cle.entry_code = *st;
+          recover_ecls_block(ipc);
+          return;
+        }
       }
-      st++;
     }
   }
 }
