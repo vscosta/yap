@@ -356,7 +356,7 @@ static Term scanToList(TokEntry *tok, TokEntry *errtok) {
 }
 #endif
 
-static Term tokToPair( TokEntry *tok) {
+static Term tokToPar( TokEntry *tok) {
   CACHE_REGS
 
     Term ttok =  Yap_tokFullRep(tok);
@@ -468,7 +468,7 @@ Term Yap_syntax_error__(const char *file, const char *function, int lineno,Term 
   va_start(ap,msg);
   if (msg) {
     vsnprintf(o, MSG_SIZE,msg,ap);
-  }
+  } 
   va_end(ap);
   TokEntry *tok = start, *end = err;
   StreamDesc
@@ -541,7 +541,7 @@ Term Yap_syntax_error__(const char *file, const char *function, int lineno,Term 
     e->parserLinePos = errlpos;
     e->parserFirstLinePos = startlpos;
     e->parserLastLinePos = endlpos;
-    e->parserTextA = NULL;
+    e->errorUserTerm = Yap_SaveTerm( scan_to_list( start ));
     e->parserTextB = NULL;
     {
       Term nt;
@@ -645,6 +645,7 @@ Term Yap_syntax_error__(const char *file, const char *function, int lineno,Term 
   const char *s = msg ? msg: "";
   Term why = MkStringTerm( s);
   e->culprit = NULL;
+  e->culprit_t = ;
   Term culprit =Yap_MkApplTerm(FunctorShortSyntaxError, 1,&why);
 
   Yap_MkErrorRecord(e, file, function, lineno, SYNTAX_ERROR,
@@ -960,7 +961,7 @@ static void warn_singletons(FEnv *fe, int sno, TokEntry *tokstart) {
       yap_error_descriptor_t *e = LOCAL_ActiveError;
      e->errorNo = STYLE_CHECK_SINGLETONS;
     e->parserLine = line;
-    e->parserPos = col;
+    e->parserLinePos = col;
     e->parserSize = strlen(RepAtom(AtomOfTerm(myv))->StrOfAE);
     e->parserFile = fil;
     e->culprit_t = myv;

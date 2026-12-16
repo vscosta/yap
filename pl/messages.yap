@@ -270,87 +270,55 @@ translate_message(throw(BALL)) -->
 translate_message(error(syntax_error(Msg), Info)) -->
     !,
     {
-	'$error_position'(Info,File,Line,Pos),
-   consult_depth(LC),
-    Level = error,
-    (string(Msg);atom(Msg))
+      Level = error,
+     query_exception(parserFirstLine, Info, FirstLine), 
+     query_exception(parserFirstLinePos, Info, FirstLineCol), 
+     query_exception(parserLine, Info, Line), 
+     query_exception(parserLinePos, Info, LineCol), 
+     query_exception(parserLastFirstLine, Info, LastLine), 
+     query_exception(parserLastLinePos, Info, LastLineCol), 
+     query_exception(errorUserTerm, Info, Tokens), 
+     syntax_error_explainer(Tokens)
     },
-    [ '~*|~s:~d:~d: ~s: syntax error ~s' - [ LC,File,Line,Pos,Level, Msg], nl ],
-    syntax_error_details(LC,Level,File,Info).
-translate_message(error( style_check(singletons), Info)) -->
-    !,
-    {
-      consult_depth(LC),
-      Level = warning,
-      query_exception(parserFile, Info, File),
-      query_exception(parserLine, Info, Line),
-      query_exception(parserPos, Info, Column),
-      query_exception(culprit_t, Info, VName),
-      query_exception(errorUserTerm, Info, P),
-      clause_to_indicator(P, I)
-    },
-    [
-	'~*|~s:~d:~d: ~s singleton variable ~s in ~q.' -
-	[  LC,File, Line, Column, Level, VName, I],
-	nl,
-	nl
-    ].
+    [ nl,
+      '~N~s:~d:~d: ~s: syntax error, ' - [ File,Line,LineCol,Level, Msg], nl ],
+   [  '~N~s:~d:~d: ~s: failed parse starts here.' - [ File,FirstLine,FirstLinecol], nl].
+   [  '~N~s:~d:~d: ~s: and it ends here.' - [ File,LastLine,LastLinecol], nl].
 translate_message(error( style_check( multiple), Info)) -->
     !,
     {
 	query_exception(culprit_t, Info, [F,L,C,F0,L0,C0,I]),
-      consult_depth(LC),
      Level = warning
     },
-        [  '~*|~s:~d:~d: ~s: multiple definition of ~p.' - [ LC,F,L,C,Level,I],
-nl,
-           '~*|~s:~d:~d:   this is the initial definition for ~p.' - [LC, F0,L0,C0,I],
-           nl
+        [  '~N~s:~d:~d: ~s: multiple definition of ~p.' - [ F,L,C,Level,I],
 
+           '~N~s:~d:~d:   this is the initial definition for ~p.' - [ F0,L0,C0,I]
         ].
 translate_message(error( style_check( discontiguous), Info)) -->
     !,
     {
-	query_exception(culprit_t, Info ,[F,L,C,_,_,_,I]),
-   consult_depth(LC),
+	query_exception(culprit_t, Info ,[F,L,C,_F0,L0,C0,I]),
      Level = warning
     },
-        [  '~*|~s:~d:~d: ~s: discontiguous definition for ~p.' - [ LC,F,L,C,Level,I],
-%nl,
-%           '~*|~s:~d:~d:  this is the initial definition for ~p.' - [LC, F0,L0,C0,I],
-           nl
-        ].
-translate_message(error( style_check( discontiguous), Info)) -->
-    !,
-    {
-	query_exception(culprit_t, Info ,[F,L,C,_,_,_,I]),
-   consult_depth(LC),
-     Level = warning
-    },
-        [  '~*|~s:~d:~d: ~s: discontiguous definition for ~p.' - [ LC,F,L,C,Level,I],
-%nl,
-%           '~*|~s:~d:~d:  this is the initial definition for ~p.' - [LC, F0,L0,C0,I],
-           nl
+    [  '~N~s:~d:~d: ~s: discontiguous definition for ~p (initial definition at ~d:~d)' - [ F,L,C,Level,I,L0,C0],
+            nl
         ].
 translate_message(error(style_check(undefined_in_module),Info)) -->
     !,
     {
  	query_exception(culprit_t, Info,  [File,L,C,M:N/A]),
-   consult_depth(LC),
      Level = warning
     },
-    [  '~N~*|~s:~d:~d: ~s:  ~p is neither defined nor visible in ~s.' - [ LC,File,L,C,Level,N/A,M],
+    [  '~N~s:~d:~d: ~s:  ~p is neither defined nor visible in ~s.' - [File,L,C,Level,N/A,M],
 	nl
 	].
 translate_message(error(style_check(undefined_export),Info)) -->
     !,
     {
-	query_exception(culprit_t, Info,  [File,L,C,M:N/A])
-,
-   consult_depth(LC),
+	query_exception(culprit_t, Info,  [File,L,C,M:N/A]),
      Level = warning
     },
-    [  '~N~*|~s:~d:~d: ~s:  export ~p is neither defined nor visible in module ~s.' - [ LC,File,L,C,Level,N/A,M],
+    [  '~N~s:~d:~d: ~s:  export ~p is neither defined nor visible in module ~a.' - [ File,L,C,Level,N/A,M],
 	nl
 	].
 translate_message(error(user_defined_error(Error),Info))-->
@@ -373,7 +341,7 @@ translate_message(error(Exc, Info)) -->
     stack_info( Info, Level, LC ),
     [nl],
     [nl].
-translate_message(error(Inforiptor,exception(Error))) -->
+translate_message(error(Info,exception(Error))) -->
 	!,
     [ 'ERROR NOT RECOGNISED - ~w unsupported both by YAP system code and by  user hooks:' -  [Inforiptor] , nl],
     [ '~@' - ['print_exception'(Error)] ,nl].
@@ -388,44 +356,91 @@ seq([A|Args]) -->
     [['~w '] - A],
     seq(Args).
 
-syntax_error_details(LC,Level,File,Info) -->
-    {
+
+
+syntax_error_explainer(Tokens, Message) :-
+    foldl(operator_stack,Tokens, [], Message).
+
+operator_stack(tok(Bracket, Line, Col, Size), Stack, Ctx, Bracket) :-
+    bracket_pair( Bracket, _),
+    !,
+    begin_bracket(Bracket, Stack, Ctx, Message).
+operator_stack(tok(Bracket, Line, Col, Size), Stack, NewStack, Ctx, Bracket) :-
+    bracket_pair( _, Bracket),
+    !,
+    end_bracket(Bracket, Stack, Ctx, Message).
+    end_bracket(_, Bracket),
+    !,
+    NewStack = [t(Bracket, Line, Col)|Stack].
+operator_stack(tok(Bracket, Line, Col, Size), Stack, NewStack, Ctx, Bracket) :-
+    start_bracket(_, Bracket),
+    separator(Ctx),
+    !,
+    NewStack = [t(Bracket, Line, Col)|Stack].
+
+bracket_pair('l', ')').
+bracket_pair('(', ')').
+bracket_pair('[', ']').
+bracket_pair('{', '}').
+
+separator('.').
+separator(',').
+
+operator_stack(Stack, Ctx, NewStack, Message) 
+
+end_bracket( Bracket,  [t(RBracket,Line,Col)|_], _Ctx) :-
+    start_bracket(OBracket, Bracket),
+    OBracket \= RBracket,
+    !,
+    Message = [ 'bracket mismatch: ~a closes the ~a at ~d:~d' -  [Bracket,RBracket,Line,Col] ].
+end_bracket( Bracket),  [], [], Ctx) :-
+    separator(Ctx),
+    !,
+    Message = [ '~a  cannot follow a ~a',  [Bracket, Ctx] ].
+
+separator( Separator , _, Bracket, Message) :-
+    start_bracket(Bracket, _),
+    !,
+    Message = [ '~a  cannot follow a ~a',  [Bracket, Ctx] ].
+
+
+end_term( eot , [t(Bracket,_,_)|_],  [], [], Ctx) :-
+    !,
+    Message = [ 'no other bracket  to match ~a',  [Bracket] ].
+
+
+
+    NewStack = [t('[', Line, Col)|Stack].
+   {
      query_exception(parserFirstLine, Info, FirstLN), 
      query_exception(parserFirstLinePos, Info, FirstLCol), 
+     query_exception(parserLine, Info, FirstLN), 
+     query_exception(parserLinePos, Info, FirstLCol), 
+     query_exception(parserLastFirstLine, Info, FirstLN), 
+     query_exception(parserLastLinePos, Info, FirstLCol), 
      nonvar(FirstLN)
     },
     !,
-    [  '~*|  ~s~d:~d: ~s: starts here.' - [ LC,File,FirstLN,FirstLCol,Level],nl ],
-    syntax_error_text(LC,Level,File,Info).
-syntax_error_details(LC,Level,File,Info) -->
-    syntax_error_text(LC,Level,File,Info).
+    [  '~N~s~d:~d: ~s: parse starts here.' - [ Level,File,FirstLN,FirstLCol],nl ],
+    syntax_error_text(Level,File,Info).
+syntax_error_details(Level,File,Info) -->
+    syntax_error_text(Level,File,Info).
 
-syntax_error_text(LC,Level,File,Info) -->
+syntax_error_text(Level,File,Info) -->
      {
      query_exception(parserTextA,Info, TextA),
      query_exception(parserTextB, Info, TextB)
      },
      !,
      [     '~s **** here **** ~s' - [ TextA, TextB], nl],
-     syntax_error_end(LC,Level,File,Info).
-syntax_error_text(LC,Level,File,Info) -->
-syntax_error_end(LC,Level,File,Info).
-
-syntax_error_end(LC,Level,File,Info) -->
-    {
-     query_exception(parserLastLine, Info, LastLN), 
-     query_exception(parserLastLinePos, Info, LastLCol)
-    },
-    !,
-   [  '~*|  ~s:~d:~d: ~s: ends here.' - [ LC,File,LastLN,LastLCol,Level], nl,nl].
-syntax_error_end(_LC,_Level,_File,_Info) --> [].
+     syntax_error_end(Level,File,Info).
 
 '$error_position'(Info,FileName,Line,Pos) :-
      query_exception(parserLine, Info, Line),
 nonvar(Line),
 query_exception(parserFile, Info, FileName),
 nonvar(FileName),     
-    query_exception(parserPos, Info, Pos),
+    query_exception(parserLinePos=Pos, Info, Pos),
     (var(Pos) -> Pos=0;true).
 
 location( Info, Level, More, LC ) -->
