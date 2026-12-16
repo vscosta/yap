@@ -662,7 +662,7 @@ recorded('$m', meta_predicate(prolog,PredDef),_)
 '$interact'(P, _, Module:G,_, L) :-
     ('$deterministic_port'(P) -> Deterministic = ' ' ; Deterministic = '?'),
     '$id_goal'(L),        /* get goal no.	*/
-    % at this point we are done with leap or skipe
+    % at this point we are done with leap or skip
     '$enter_trace'(L, Module:G, Deterministic),
     (P == answer -> P1 = exit; P = P1),
     '$clear_input'(debugger_input),
@@ -922,14 +922,14 @@ trace_error(Event,_,_,_,_,_) :-
     !,			% 'leap
     ( '$scan_number'(ScanNumber) -> Goal = ScanNumber ; Goal = CallNumber ),
     nb_setval(creep,leap),
-    nb_setval('$spy_on',stop),
-    nb_setval('$spy_target',0).
+    nb_setval('$spy_on',ignore),
+    nb_setval('$spy_target',Goal).
 '$action'(z,_,CallNumber,_,_,_CP) :-
     !,
     % 'z		zip, fast leap
     ( '$scan_number'(ScanNumber) -> Goal = ScanNumber ; Goal = CallNumber ),
     nb_setval(creep,zip),
-    nb_setval('$spy_on',stop),
+    nb_setval('$spy_on',ignore),
     nb_setval('$spy_target',Goal).
 % skip first call (for current goal),
 % stop next time.
