@@ -236,7 +236,7 @@ inline static void do_signal(int wid, yap_signals sig USES_REGS) {
 
 inline   static bool get_signal(yap_signals sig USES_REGS) {
   uint64_t old;
-    // reset tbbbbbbbbbbbbbhe flag
+    // reset flag
   old = __atomic_fetch_and(&LOCAL_Signals, ~SIGNAL_TO_BIT(sig), __ATOMIC_SEQ_CST);
   // success, we are good
   if ( (old &SIGNAL_TO_BIT(sig) )!= 0) {

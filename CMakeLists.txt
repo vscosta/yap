@@ -250,7 +250,7 @@ option (WITH_PACKAGES "packages and libraries  that add value to YAP" ON)
 OPTION(WITH_MATLAB " Enable Matlab interface" OFF)
 OPTION(WITH_SWIG " Enable SWIG interfaces to foreign languages" ON)
 
-  OPTION(WITH_DOXYGEN " Enable the use of Doxygen for docs" On)
+  OPTION(WITH_DOXYGEN " Enable the use of Doxygen for docs"  OFF)
 OPTION(WITH_XML2YAP " Enable the  XML2YAP library" On)
 OPTION(WITH_XML " Enable the Prolog XML library" ${WITH_PACKAGES})
 OPTION(WITH_CLPBN "Enable the CLPBN
@@ -265,7 +265,7 @@ option(WITH_Python3  "Allow Python->YAP  and YAP->Python" ${WITH_SWIG})
 option(WITH_R  "Use R Interface" ${WITH_PACKAGES})
      option(WITH_YAP4R  "Use the Rcpp code generator" ${WITH_R})
 option(WITH_Java "Try to use Java (currently Java )" OFF)
-option (WITH_CUDD "BDD CUDD package"  ${WITH_PACKAGES})
+option (WITH_CUDD "BDD CUDD package"  OFF    )
 option(WITH_PROBLOG "include Problog-I." ${WITH_CUDD})
 OPTION(WITH_CPLINT " Enable the cplint probabilistic language" ${WITH_CUDD})
 OPTION(WITH_Threads " Enable PoSIX like threads" OFF)
@@ -476,14 +476,12 @@ endif()
 # make cudd available to everyone
 #
 if (WITH_CUDD)
-
-    if  (NOT CUDD_FOUND)
         set(ENV{CUDD_ROOT} ${CMAKE_ROOT_PREFIX})
         find_package (CUDD)
     endif()
 
 
-endif()
+
 
 set(pl_library "" CACHE INTERNAL "prolog library files")
 set(pl_os_library "" CACHE INTERNAL "prolog os files")
@@ -928,7 +926,7 @@ add_subdirectory(library/mpi)
 #add_subDIRECTORY(packages/real)
 
 if (WITH_PROBLOG)
-    if (CUDD_FOUND)
+    if (WITH_COUNT AND CUDD_FOUND)
         add_subDIRECTORY(packages/ProbLog)
     endif()
 endif()
@@ -938,9 +936,8 @@ IF (WITH_CLPBN)
 ENDIF (WITH_CLPBN)
 
 IF (WITH_CPLINT)
-    if (CUDD_FOUND)
+
         #add_subDIRECTORY(packages/cplint)
-    endif()
 ENDIF (WITH_CPLINT)
 
 

@@ -3411,7 +3411,7 @@ int WINAPI win_matrixs(HANDLE hinst, DWORD reason, LPVOID reserved) {
     break;
   case DLL_THREAD_DETACH:
     break;
-  }
+  }*gu
   return 1;
 }
 #endif

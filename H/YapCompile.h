@@ -287,6 +287,7 @@ typedef struct intermediates {
  char *freep0;
  struct mem_blk *blks;
  char *blk_cur, *blk_top;
+ YAP_Int deltaTR;
  struct PSEUDO *cpc;
  struct PSEUDO *CodeStart;
  struct PSEUDO *icpc;

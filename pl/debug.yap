@@ -282,11 +282,13 @@ spy
 */
 
 '$spy'(MGoal) :-
-      '$spy'(MGoal,outer).
+      '$debug'(MGoal,top).
 	
-'$creep'(MGoal) :-
-    '$spy'(MGoal).
-
+trace(MGoal) :-
+      '$debug'(MGoal,top).
+	
+'$debug'(MGoal) :-
+    '$debug'(MGoal,top).
 %%
 %% @pred ´$spy'(ModuleGoal, CallerContext)
 %%
@@ -294,24 +296,35 @@ spy
 %% - inner: the caller is being controlled by the debugger, so we will stay on the debugger;
 %% - top: the caller is either the Prolog top-level or a controlled meta-goal (eg, findall/3);
 %%    on success or failure we will go back to the top-level and thus exit the debugger;
-%% - outer: we were called while running the goal (eg, a spied goal). We will enter the debugger
+%% - top: we were called while running the goal (eg, a spied goal). We will enter the debugger
 %%    but may keep on debugging or exit the debugger.
- 
-'$spy'(true,_) :-
-    !.
-'$spy'(MGoal,outer) :-
-    setup_call_catcher_cleanup(
-	'$start_debugger',
-	'$debugger':trace(MGoal, outer, GN),
-	Port,
-	'$debug_next'(Port, outer, GN)).
-'$spy'(MGoal,top) :-
+
+%% $debug tries to interpret the Prolog code:
+%%
+%% true: next we jmp to the concatinuation, uutside the debugger scope.
+%%
+
+'$debug'(G,_) :-
+    current_prolog_flag(debug,false),
+    !,
+    call(G).
+'$debug'(true,top) :-
+    !,
+'$creep'.
+%% 
+%% otherwise, we still  are within the debugger 
+%%
+'$debug'(true,_) :-
+!.
+
+
+'$debug'(MGoal,top) :-
     setup_call_cleanup(
 	'$start_debugger',
-	'$debugger':trace(MGoal, top, _),
+	'$trace'(MGoal, top, _),
 	'$stop_debugger'
     ).
-'$spy'(MGoal,inner) :-
+'$debug'(MGoal,inner) :-
     trace(MGoal,inner, _). 
 
 %% @pred trace( 0:Goal )
@@ -321,8 +334,8 @@ spy
 %
 % T
 %
-trace(MGoal) :-
-'$spy'(MGoal, outer).
+'$trace'(MGoal) :-
+'$spy'(MGoal, top).
 
 /** @pred trace( +Goal, +Context, ?GoalNo )
 *
@@ -337,7 +350,7 @@ trace(MGoal) :-
 */
 %%! The first case matches system_predicates or zip
 %    trace_goal(G,M, inner, _GoalNumberN, _CP0).
-'$debugger':trace(MG, Ctx, GN) :-
+'$trace'(MG, Ctx, GN) :-
     strip_module(MG,M,G),
     nb_setval(creep,creep),
     nb_setval('$spy_on',stop),
@@ -397,7 +410,7 @@ trace(MGoal) :-
 
 
 '$trace_meta_call'( G, CP, GN, M ) :-
-    '$debug_goal'(G, M, outer, GN, CP ).
+    '$debug_goal'(G, M, top, GN, CP ).
 
 %% @pred '$debug_goal'( +G, +M, +Status, +GoalNumber, +CP)
 %
@@ -566,7 +579,7 @@ clause(NM:NG,Body),
     '$interact'(Port, inside, NM:NG, Ctx,GoalNumber)
       ).
 '$step'(   undefined_procedure,MG,Ctx,GoalNumber) :-
-    '$step'(   system_procedure,MG,Ctx,GoalNumber).
+    '$step'(   system_procedure,'$undefp'(MG),Ctx,GoalNumber).
 '$step'(   static_procedure,MG,Ctx,GoalNumber) :-
     current_choice_point(CP),
     gated_call(
@@ -585,7 +598,7 @@ predicate_property(NM:NG, number_of_clauses(NCl)),
 '$debug_gated_call'(Goal, GoalNumber) :-
     current_choice_point(CP0),
     '$setup_call_catcher_cleanup'('$meta_hook'(Goal,NM:NG)), 
-    Cleanup = '$interact'(Port, inside, NM:NG, outer, GoalNumber),                     
+    Cleanup = '$interact'(Port, inside, NM:NG, top, GoalNumber),                     
     Task0 = bottom( true, Port, Cleanup, Tag, true, CP0),
     '$tag_cleanup'(CP0, Task0),
     TaskF = top( true, Port, Cleanup, Tag, false, CP0),
@@ -649,7 +662,7 @@ recorded('$m', meta_predicate(prolog,PredDef),_)
 '$interact'(P, _, Module:G,_, L) :-
     ('$deterministic_port'(P) -> Deterministic = ' ' ; Deterministic = '?'),
     '$id_goal'(L),        /* get goal no.	*/
-    % at this point we are done with leap or skipe
+    % at this point we are done with leap or skip
     '$enter_trace'(L, Module:G, Deterministic),
     (P == answer -> P1 = exit; P = P1),
     '$clear_input'(debugger_input),
@@ -909,14 +922,14 @@ trace_error(Event,_,_,_,_,_) :-
     !,			% 'leap
     ( '$scan_number'(ScanNumber) -> Goal = ScanNumber ; Goal = CallNumber ),
     nb_setval(creep,leap),
-    nb_setval('$spy_on',stop),
-    nb_setval('$spy_target',0).
+    nb_setval('$spy_on',ignore),
+    nb_setval('$spy_target',Goal).
 '$action'(z,_,CallNumber,_,_,_CP) :-
     !,
     % 'z		zip, fast leap
     ( '$scan_number'(ScanNumber) -> Goal = ScanNumber ; Goal = CallNumber ),
     nb_setval(creep,zip),
-    nb_setval('$spy_on',stop),
+    nb_setval('$spy_on',ignore),
     nb_setval('$spy_target',Goal).
 % skip first call (for current goal),
 % stop next time.

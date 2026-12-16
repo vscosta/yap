@@ -8,10 +8,10 @@ set(SO_PATCH 0)
 
 add_feature_info(MYDDAS WITH_MYDDAS "MYDDAS release ${SO_MAJOR}.${SO_MINOR}.${SO_PATCH} " )
 
-set ( WITH_ODBC YES)
-set ( WITH_MySQL YES)
-set ( WITH_PostgresSQL YES)
-set ( WITH_SQLite3 YES)
+set ( WITH_ODBC  NO)
+set ( WITH_MySQL NO)
+set ( WITH_PostgresSQL NO)
+set ( WITH_SQLite3 NO)
 
 if (WITH_SQLite3)
 add_subdirectory(sqlite3)

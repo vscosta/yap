@@ -136,7 +136,7 @@ ${CMAKE_SOURCE_DIR}/C/traced_absmi_insts.h
     */.git/*
     */.svn/*
     */.hg/*
-    */CMakeFiles/*
+      */CMakeFiles/* 
     ${CMAKE_SOURCE_DIR}/C/*_insts.h
     ${CMAKE_SOURCE_DIR}/H/Tags_24*
     ${CMAKE_SOURCE_DIR}/C/Tags_32*
@@ -145,17 +145,18 @@ ${CMAKE_SOURCE_DIR}/C/traced_absmi_insts.h
 #packages/*-*/pug*
   )
 
-
-set (DOXYGEN_FILE_PATTERNS *.pl *.yap *.ypp *.c *.cc *.cxx *.cpp *.c++
+  set (DOXYGEN_FILE_PATTERNS *.ypp *.c *.cc *.cxx *.cpp *.c++
 *.java *.ii *.ixx *.ipp *.i++ *.inl *.idl *.ddl *.odl *.h *.hh *.hxx
 *.hpp *.h++ *.cs *.d *.php *.php4 *.php5 *.phtml *.inc *.m *.markdown
 *.md *.mm *.dox *.py *.pyw *.f90 *.f95 *.f03 *.f08 *.f *.for *.tcl
 *.vhd *.vhdl *.ucf *.qsf *.ice)
 
 
-    add_executable(filter-bin docs/filter.c)
-    Add_dependencies(filter-bin STARTUP)
-    set_target_properties(filter-bin PROPERTIES OUTPUT_NAME filter)
+
+  add_executable(filter-bin docs/filter.c)
+    add_dependencies(filter-bin STARTUP)
+ 
+ set_target_properties(filter-bin PROPERTIES OUTPUT_NAME filter)
     set_property(TARGET filter-bin APPEND PROPERTY COMPILE_DEFINITIONS YAPSTARTUP="${CMAKE_BINARY_DIR}/startup.yss")
     set_property(TARGET filter-bin APPEND PROPERTY COMPILE_DEFINITIONS YAPBIN="${CMAKE_BINARY_DIR}/yap")
     set_property(TARGET filter-bin APPEND PROPERTY COMPILE_DEFINITIONS PLFILTER="${CMAKE_CURRENT_SOURCE_DIR}/docs/filter.yap")
@@ -176,20 +177,13 @@ set (DOXYGEN_FILE_PATTERNS *.pl *.yap *.ypp *.c *.cc *.cxx *.cpp *.c++
     ${CMAKE_SOURCE_DIR}/packages
     ${CMAKE_BINARY_DIR}/packages/python/yap4py
     ${CMAKE_BINARY_DIR}/packages/myddas   
+    ${CMAKE_BINARY_DIR}/cc
  )
 
-file(GLOB_RECURSE PLs RELATIVE ${CMAKE_SOURCE_DIR} *.yap *pl) 
+ 
+   add_dependencies(dox  boot_docs library_docs python_docs )
 
-foreach (dox ${PLs} )
-    set(outfile cc/${dox}.cpp)
-    list(APPEND TRANSLATIONS ${outfile})
-  add_custom_command(OUTPUT ${outfile}
-    COMMAND yap -l ${CMAKE_SOURCE_DIR}/docs/filter.yap -z main -- ${outfile}
-            DEPENDS  ${dox}
-  )
-endforeach()
-  
-    add_custom_target(doc_build
+   add_custom_target(doc_build
     COMMAND ${CMAKE_COMMAND} -E rm -fr  ${CMAKE_BINARY_DIR}/mkdocs/site
       COMMAND ${CMAKE_COMMAND} -E make_directory  mkdocs/docs/javascripts
       COMMAND ${CMAKE_COMMAND} -E make_directory  mkdocs/docs/YAP
@@ -201,8 +195,7 @@ endforeach()
       COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/docs/images/favicon_32x32.ico ${CMAKE_BINARY_DIR}/mkdocs/docs/img/favicon.ico
 #      COMMAND yap-bin startup.yss -L ${CMAKE_SOURCE_DIR}/docs/dox2md.yap  -- ${CMAKE_BINARY_DIR}/xml ${CMAKE_BINARY_DIR}/mkdocs/docs ${CMAKE_BINARY_DIR}
        
-     DEPENDS STARTUP filter-bin mkdocs/mkdocs.yml ${MD_TARGETS}  ${CMAKE_SOURCE_DIR}/docs/dox2md.yap dox ${TRANSLATIONS}
-  )
+     DEPENDS STARTUP filter-bin mkdocs/mkdocs.yml ${MD_TARGETS}  ${CMAKE_SOURCE_DIR}/docs/dox2md.yap dox )
 		
 
 add_custom_target(mkdocs

@@ -19,7 +19,7 @@
 * more threadin  fixes
 *
 * Revision 1.102  2008/07/11 17:02:07  vsc
-* fixes by Bart and Tom: mostly libraries but nasty one in indexing
+* fixes by *Bart and Tom: mostly libraries but nasty one in indexing
 * compilation.
 *
 * Revision 1.101  2008/04/01 22:28:41  vsc
@@ -182,6 +182,7 @@
 *									 *
 *									 *
 *************************************************************************/
+
 #ifdef SCCS
 static char SccsId[] = "@(#)amasm.c	1.3 3/15/90";
 
@@ -2990,7 +2991,7 @@ static yamop *do_pass(int pass_no, yamop **entry_codep, int assembling,
       code_p = a_e(_unlock_lu, code_p, pass_no);
     }
 #endif
-  } else      if (LOCAL_nperm>1024 ){
+  } else      if (cip->CurrentPred->PredFlags & QueryPackPredFlag ){
 	code_p = a_n(_write_n_perms, LOCAL_nperm, code_p, pass_no);
       }
   } else {

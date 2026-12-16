@@ -189,7 +189,7 @@ AVs = [],
     !,
     nb_setval(creep,creep),
     current_choice_point(CP0),
-    '$spy'(G,top),
+    '$debug'(G,top),
     current_choice_point(CPF),
     (CP0 == CPF
     ->
@@ -486,8 +486,8 @@ log_event( String, Args ) :-
 
 
 live  :-
-    '$init_debugger',
     repeat,
+    '$init_debugger',
     '$top_level',
     live__,
     !.

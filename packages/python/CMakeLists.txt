@@ -57,7 +57,17 @@ target_link_libraries(Py4YAP  libYap  ${Python3_LIBRARIES})
 
   set (PYTHON_PL python.pl completions.yap jupyter.yap lsp.yap yapi.yap   scanner.yap toks_lsp.yap verify.yap)
 
+  foreach (filename ${PYTHON_PL})
+  add_custom_COMMAND(OUTPUT  ${CMAKE_BINARY_DIR}/cc/python/${filename}.cpp 
+    COMMAND yap-bin -l ${CMAKE_SOURCE_DIR}/docs/filter.yap -z main -- ${dox} ${outfile}
+    DEPENDS ${filename}
+  )
+    list(APPEND PL_TARGETS ${CMAKE_BINARY_DIR}/cc/python/${filename}.cpp )
+  endforeach()
 
+  add_custom_target(python_docs
+  DEPENDS ${PL_TARGETS}
+  )
   install(FILES ${PYTHON_PL} DESTINATION ${YAP_INSTALL_DATADIR} )
 
   install(TARGETS  YAPPython Py4YAP

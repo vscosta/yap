@@ -134,10 +134,9 @@ fail.
     ( exists('~/prolog.ini') -> load_files('~/prolog.ini', []) ; true ),
     fail.
 '$init_from_saved_state_and_args' :-
-    get_value('$consult_on_boot',X),
-    X \= [],
-    set_value('$consult_on_boot',[]),
-    load_files(X, [silent(true)]),
+    nb_getval('$consult_on_boot',X),
+    nb_setval('$consult_on_boot',[]),
+     load_files(X, [silent(true)]),
     fail.
 '$init_from_saved_state_and_args' :-
     current_prolog_flag(halt_after_consult, true),
@@ -221,7 +220,7 @@ fail.
 % reconsult at startup...
 %
 
-
+ 
 % retract old multifile clauses for current file.
 '$remove_multifile_clauses'(FileName) :-
     recorded('$multifile_defs','$defined'(FileName,Name,Arity,Module),R1),
@@ -263,8 +262,9 @@ G,
     ;
         OPT == after_load,
  % suspends the goal for delayed execution
-      consult_depth(LC),
-    recordz('$file_initialization_queue',q(LC,_,G),_)
+	prolog_load_context(source, F),
+	prolog_load_context(term_position, Position),
+    recordz('$file_initialization_queue',q(F,Position,G),_)
 	;
 	 OPT == restore
 	->
@@ -279,8 +279,8 @@ G,
     recorded('$blocking_code',File,R),
     erase(R),
     fail.
-'$exec_file_initialization_goals'(LC) :-
-    recorded('$file_initialization_queue',q(LC, _ ,G),R),
+'$exec_file_initialization_goals'(File) :-
+    recorded('$file_initialization_queue',q(File, _ ,G),R),
     erase(R),
     catch(once(G),_,error_handler).
 

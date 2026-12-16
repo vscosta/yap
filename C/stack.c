@@ -1743,38 +1743,42 @@ char * Yap_dump_stack(FILE *f) {
       f = fmemopen((void *)nbuf, nsize, "w+");
 #endif
     }
-  Yap_output_bug_location(f, B, P, FIND_PRED_FROM_ANYWHERE, "caller:");
-  Yap_output_bug_location(f, B, CP, FIND_PRED_FROM_ENV, "continuation:");
-  Yap_output_bug_location(f, B, B->cp_ap, FIND_PRED_FROM_CP, "choice point:");
    
-  fputs("%% \n%%  -------------------------------------\n%%\n", f);
-  fputs("%% Goals in stack\n", f);
+  fputs("%% \n%%  Prolog Machine Status: -------------------------\n%%\n", f);
+  Yap_output_bug_location(f, B, P, FIND_PRED_FROM_ANYWHERE, "Executing: ");
+  Yap_output_bug_location(f, B, CP, FIND_PRED_FROM_ENV, "Next:");
+  Yap_output_bug_location(f, B, B->cp_ap, FIND_PRED_FROM_CP, "Alternative:");
   DumpActiveGoals(f, false PASS_REGS);
   fprintf( f, "%%    Performed %ld garbage collections\n",
 	   (unsigned long int) LOCAL_GcCalls);	
-#if LOW_LEVEL_TRACER
-  {
-    extern unsigned long long vsc_count;
-    if (vsc_count) {
-#if _WIN32
-      fprintf( f , "Trace Counter at %I64d\n", vsc_count);
-#else
-      fprintf( f, "Trace Counter at %lld\n", vsc_count);
-#endif
-    }
-  }
-#endif
   /* check if handled */
   if (CP == YESCODE && (!B || !B->cp_b))
     return NULL;
   // if (handled_exception(PASS_REGS1))
   //  return;
-  fprintf( f, "%% Stacks:\n%% --> %-15s                        %14s <-- | --> Trail\n","Global","Local"  );
-  //    fprintf( f, "%% --> %p--%p         %p--%p <-- -->-%p\n" , H0, HR, ASP, LCL0, TR); 
-  fprintf( f, "%% --> %lu%-20s                          %2luKB <-- | --> %luKB\n",
-	   (unsigned long int) (sizeof(CELL) * (HR - H0)) / 1024,"KB",
-	   (unsigned long int) (sizeof(CELL) * (LCL0 - ASP)) / 1024,
-	   (unsigned long int) ((ADDR) TR - LOCAL_TrailBase) / 1024);
+
+  fprintf( f, "%%        ^^^^^^\n" ); 
+  fprintf( f, "%%        %p\n" , TR); 
+  fprintf( f, "%%         Trail\n" ); 
+  fprintf( f, "%%       ............\n" );
+  fprintf( f, "%%       ............\n" ); 
+  fprintf( f, "%%        %p\n" , LCL0); 
+  fprintf( f, "%%        ............\n" );
+  fprintf( f, "%%        ............\n" ); 
+  fprintf( f, "%%        %p\n" , ASP); 
+  fprintf( f, "%%        Local\n" );
+  fprintf(f, "           vvvvvv\n");
+  fprintf( f, "            \n" ); 
+  fprintf( f, "            \n" ); 
+  fprintf( f, "            \n" ); 
+  fprintf( f, "            \n" ); 
+  fprintf( f, "%%        ^^^^^^\n" ); 
+  fprintf( f, "%%        %p\n" , HR); 
+  fprintf( f, "%%        Global (Heap)\n" ); 
+  fprintf( f, "%%       ............\n" );
+  fprintf( f, "%%       ............\n" ); 
+  fprintf( f, "%%        %p\n" , H0); 
+
   if (HR > ASP || HR > LCL0) {
     fprintf( f, "%% OUT OF STACK ERROR: Global Collided against Local (%p--%p)\n",
 	     HR, ASP);
@@ -1854,6 +1858,15 @@ bool DumpStack(USES_REGS1) {
   fflush(stderr);
   return rc;
 }
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE // Required on Linux
+#endif
+#include <dlfcn.h>
+
+// got it from Google's AI
+static bool addr2info(void *addr, Dl_info *di) {
+  return  (dladdr(addr, di) && di->dli_sname != NULL);
+}
 
 /**
  * Used for debugging.
@@ -1866,15 +1879,19 @@ bool Yap_output_bug_location(FILE *f,choiceptr ap, struct yami *yap_pc, int wher
   PredEntry *pred;
   ClausePointer cl;
 
-  if ((pred = Yap_PredForCode(yap_pc, where_from,&cl)) == NULL) {
+  if ((pred = Yap_PredForCode(yap_pc, where_from, &cl)) == NULL) {
+    Dl_info info;
     /* system predicate */
-    fprintf(f, "%s: from internal_code:0", why );
+    if (addr2info(yap_pc, &info)) {
+          fprintf(f, "%%  \"%s\":  at %s:%s(...)", why, info.dli_fname,
+                  info.dli_sname);
+      }
   } else {
     pred_arity = pred->ArityOfPE;
     pred_name = NameOfPred(pred);
     pred_module = pred->ModuleOfPred;
     if (pred_module == PROLOG_MODULE) {
-      fprintf(f, "system_code %s: %s/%lu\n", why, RepAtom(pred_name)->StrOfAE, (unsigned long int) pred_arity);
+      fprintf(f, "%p: %s/%lu\n", why, RepAtom(pred_name)->StrOfAE, (unsigned long int) pred_arity);
     } else {
       char *source;
       Atom owner = pred->src.OwnerFile;
