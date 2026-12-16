@@ -187,7 +187,7 @@ associated with  _Val_.
 
 */
 rb_next(t(_,Tree), Key, Next, Val) :-
-	next(Tree, Key, Next, Val, []).
+	next(Tree, Key, Next, Val, empty).
 
 next(black(empty,_,_,empty), _, _, _, _) :- !, fail.
 next(Tree, Key, Next, Val, Candidate) :-
@@ -217,7 +217,7 @@ next(=, _, _, _, NK, Val, Tree, Candidate) :-
 %	associated with Val.
 
 rb_previous(t(_,Tree), Key, Previous, Val) :-
-	previous(Tree, Key, Previous, Val, []).
+	previous(Tree, Key, Previous, Val, empty).
 
 previous(black(empty,_,_,empty), _, _, _, _) :- !, fail.
 previous(Tree, Key, Previous, Val, Candidate) :-
@@ -264,7 +264,7 @@ rb_update(t(Nil,OldTree), Key, Val, t(Nil,NewTree)) :-
 	update(OldTree, Key, _, Val, NewTree).
 
 update(black(Left,Key0,Val0,Right), Key, OldVal, Val, NewTree) :-
-	Left \= [],
+	Left \= empty,
 	compare(Cmp,Key0,Key),
 	(Cmp == (=)
 	-> OldVal = Val0,
@@ -312,7 +312,7 @@ rb_rewrite(t(Nil,OldTree), Key, Val) :-
 
 rewrite(Node, Key, OldVal, Val) :-
 	Node = black(Left,Key0,Val0,Right),
-	Left \= [],
+	Left \= empty,
 	compare(Cmp,Key0,Key),
 	(Cmp == (=)
 	-> OldVal = Val0,
@@ -325,7 +325,7 @@ rewrite(Node, Key, OldVal, Val) :-
 	).
  rewrite(Node, Key, OldVal, Val) :-
 	Node = red(Left,Key0,Val0,Right),
-	Left \= [],
+	Left \= empty,
 	compare(Cmp,Key0,Key),
 	(
            Cmp == (=)
@@ -358,7 +358,7 @@ rb_apply(t(Nil,OldTree), Key, Goal, t(Nil,NewTree)) :-
 %apply(black(empty,_,_,empty), _, _, _) :- !, fail.
 apply(black(Left,Key0,Val0,Right), Key, Goal,
       black(NewLeft,Key0,Val,NewRight)) :-
-	Left \= [],
+	Left \= empty,
 	compare(Cmp,Key0,Key),
 	(Cmp == (=)
 	-> NewLeft = Left,
