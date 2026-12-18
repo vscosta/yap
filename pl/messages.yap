@@ -101,6 +101,60 @@ e
 
 */
 
+
+% Look at ( [ 
+explain_syntax_error([], _Ctx, _NewOperatorStack,MSG,MSG ).
+explain_syntax_error([tok(Name,Line,Col,Size)|Tokens], Ctx,  OperatorStack,MSG, Message) :-
+    (
+close_bracket(Name, Ctx)
+	->
+	Message = [ '~a  cannot follow a ~a',  [Ctx,Name] ]
+	;
+    bracket_mismatch(Name,OperatorStack, RBracket, RLine, Col)
+      ->
+    Message = [ 'bracket mismatch: ~a closes the ~a at ~d:~d' -  [Name,RBracket,RLine,RCol] ]
+      ;
+    start_separator( Name, Ctx)
+      ->
+    Message = [ '~a  cannot follow a ~a',  [Ctx,Name] ]
+      ;
+    eot_open(Name,OperatorStack, RBracket, RLine, RCol)
+	->
+    Message = [ 'term ends but the a at ~d:~d is still open' -  [RBracket,RLine,RCol] ]
+      ;
+    push(tok(Name,Line,Col,Size) ,  OperatorStack, NewOperatorStack ),
+    explain_syntax_error(Tokens, Ctx,  NewOperatorStack,MSG, Message)
+).
+
+
+push( tok(Name,Line,Col,Size),  OperatorStack, [    tok(Name,Line,Col,Size) |  OperatorStack] ) :-
+    bracket_pair(Name,_),
+    !.
+push( _,  OperatorStack,   OperatorStack).
+
+
+close_bracket( Name, Ctx) :-
+    bracket_pair(_,Name),
+    separator(Ctx).
+
+start_separator( Separator, Ctx) :-
+    bracket_pair(Ctx,_),
+    separator( Separator ).
+
+bracket_mismatch( Bracket,  [t(RBracket,Line,Col)|_],RBracket,Line,Col) :-
+    bracket_pair(OBracket, Bracket),
+    OBracket \= RBracket.
+
+eot_open(eot, [t(RBracket,Line,Col)|_],RBracket,Line,Col).
+
+bracket_pair('l', ')').
+bracket_pair('(', ')').
+bracket_pair('[', ']').
+bracket_pair('{', '}').
+
+separator('.').
+separator(',').
+
 :- dynamic  prolog:message//1.
 :- multifile prolog:message//1.
 
@@ -262,7 +316,7 @@ translate_message(version(yap(Mj,Mi,Patch,_),VersionGit,AT,Saved)) -->
     [ 'YAP ~d.~d.~d-~a (compiled  ~a)~n' - [Mj,Mi, Patch, VERSIONGIT,  AT],
      'database loaded from ~a~n' - [Saved] ].
 translate_message(myddas_version(Version)) -->
-    !,
+q    !,
         [ 'MYDDAS version ~a' - [Version] ].
 translate_message(throw(BALL)) -->
     !,
@@ -270,20 +324,35 @@ translate_message(throw(BALL)) -->
 translate_message(error(syntax_error(Msg), Info)) -->
     !,
     {
-      Level = error,
+     Level = error,
      query_exception(parserFirstLine, Info, FirstLine), 
      query_exception(parserFirstLinePos, Info, FirstLineCol), 
      query_exception(parserLine, Info, Line), 
      query_exception(parserLinePos, Info, LineCol), 
-     query_exception(parserLastFirstLine, Info, LastLine), 
+     query_exception(parserLastLine, Info, LastLine), 
      query_exception(parserLastLinePos, Info, LastLineCol), 
      query_exception(errorUserTerm, Info, Tokens), 
-     syntax_error_explainer(Tokens)
+	explain_syntax_error(Tokens, [], _,Msg, Message) 
     },
     [ nl,
-      '~N~s:~d:~d: ~s: syntax error, ' - [ File,Line,LineCol,Level, Msg], nl ],
-   [  '~N~s:~d:~d: ~s: failed parse starts here.' - [ File,FirstLine,FirstLinecol], nl].
-   [  '~N~s:~d:~d: ~s: and it ends here.' - [ File,LastLine,LastLinecol], nl].
+      '~N~s:~d:~d:  ~ s: syntax error ~s ' - [ File,Line,LineCol,Level,Message] ],
+    [  '~N~s:~d:~d: failed parse starts here.' - [ File,FirstLine,FirstLineCol], nl],
+   [  '~N~s:~d:~d: w and it ends here.' - [ File,LastLine,LastLineCol], nl].
+translate_message(error( style_check(singletons), Info)) -->
+    !,
+    {
+      Level = warning,
+      query_exception(parserFile, Info, File),
+      query_exception(parserLine, Info, Line),
+      query_exception(parserLinePos, Info, Column),
+	query_exception(culprit_t, Info, VName),
+      query_exception(errorUserTerm, Info, P),
+      clause_to_indicator(P, I)
+    },
+    [
+	'~N~s:~d:~d: ~s singleton variable ~s in ~q.' - [File, Line, Column, Level, VName, I]
+
+    ].
 translate_message(error( style_check( multiple), Info)) -->
     !,
     {
@@ -343,7 +412,7 @@ translate_message(error(Exc, Info)) -->
     [nl].
 translate_message(error(Info,exception(Error))) -->
 	!,
-    [ 'ERROR NOT RECOGNISED - ~w unsupported both by YAP system code and by  user hooks:' -  [Inforiptor] , nl],
+    [ 'ERROR NOT RECOGNISED - ~w unsupported both by YAP system code and by  user hooks:' -  [Info] , nl],
     [ '~@' - ['print_exception'(Error)] ,nl].
 translate_message( Term ) -->
     message(Term), ! .
@@ -356,147 +425,6 @@ seq([A|Args]) -->
     [['~w '] - A],
     seq(Args).
 
-
-
-syntax_error_explainer(Tokens, Message) :-
-    foldl(operator_stack,Tokens, [], Message).
-
-operator_stack(tok(Bracket, Line, Col, Size), Stack, Ctx, Bracket) :-
-    bracket_pair( Bracket, _),
-    !,
-    begin_bracket(Bracket, Stack, Ctx, Message).
-operator_stack(tok(Bracket, Line, Col, Size), Stack, NewStack, Ctx, Bracket) :-
-    bracket_pair( _, Bracket),
-    !,
-    end_bracket(Bracket, Stack, Ctx, Message).
-    end_bracket(_, Bracket),
-    !,
-    NewStack = [t(Bracket, Line, Col)|Stack].
-operator_stack(tok(Bracket, Line, Col, Size), Stack, NewStack, Ctx, Bracket) :-
-    start_bracket(_, Bracket),
-    separator(Ctx),
-    !,
-    NewStack = [t(Bracket, Line, Col)|Stack].
-
-bracket_pair('l', ')').
-bracket_pair('(', ')').
-bracket_pair('[', ']').
-bracket_pair('{', '}').
-
-separator('.').
-separator(',').
-
-operator_stack(Stack, Ctx, NewStack, Message) 
-
-end_bracket( Bracket,  [t(RBracket,Line,Col)|_], _Ctx) :-
-    start_bracket(OBracket, Bracket),
-    OBracket \= RBracket,
-    !,
-    Message = [ 'bracket mismatch: ~a closes the ~a at ~d:~d' -  [Bracket,RBracket,Line,Col] ].
-end_bracket( Bracket),  [], [], Ctx) :-
-    separator(Ctx),
-    !,
-    Message = [ '~a  cannot follow a ~a',  [Bracket, Ctx] ].
-
-separator( Separator , _, Bracket, Message) :-
-    start_bracket(Bracket, _),
-    !,
-    Message = [ '~a  cannot follow a ~a',  [Bracket, Ctx] ].
-
-
-end_term( eot , [t(Bracket,_,_)|_],  [], [], Ctx) :-
-    !,
-    Message = [ 'no other bracket  to match ~a',  [Bracket] ].
-
-
-
-    NewStack = [t('[', Line, Col)|Stack].
-   {
-     query_exception(parserFirstLine, Info, FirstLN), 
-     query_exception(parserFirstLinePos, Info, FirstLCol), 
-     query_exception(parserLine, Info, FirstLN), 
-     query_exception(parserLinePos, Info, FirstLCol), 
-     query_exception(parserLastFirstLine, Info, FirstLN), 
-     query_exception(parserLastLinePos, Info, FirstLCol), 
-     nonvar(FirstLN)
-    },
-    !,
-    [  '~N~s~d:~d: ~s: parse starts here.' - [ Level,File,FirstLN,FirstLCol],nl ],
-    syntax_error_text(Level,File,Info).
-syntax_error_details(Level,File,Info) -->
-    syntax_error_text(Level,File,Info).
-
-syntax_error_text(Level,File,Info) -->
-     {
-     query_exception(parserTextA,Info, TextA),
-     query_exception(parserTextB, Info, TextB)
-     },
-     !,
-     [     '~s **** here **** ~s' - [ TextA, TextB], nl],
-     syntax_error_end(Level,File,Info).
-
-'$error_position'(Info,FileName,Line,Pos) :-
-     query_exception(parserLine, Info, Line),
-nonvar(Line),
-query_exception(parserFile, Info, FileName),
-nonvar(FileName),     
-    query_exception(parserLinePos=Pos, Info, Pos),
-    (var(Pos) -> Pos=0;true).
-
-location( Info, Level, More, LC ) -->
-    {
-      '$error_position'(Info,FileName,LN,Pos)
-      },
-    [  '~N~s:~d:~d: ~a: ' -[FileName, LN,Pos,Level] ],
-    !,
-    ({More == full}
-    ->
-    prolog_caller( Info, Level, LC)
-    ;
-    []
-    ).
-location( Info, Level, _, LC ) -->
-    prolog_caller( Info, Level, LC).
-
-
-prolog_caller( Info, Level, LC ) -->
-    {
-     query_exception(prologPredLine, Info, LN),
-     query_exception(prologPredFile, Info, FileName),
-     query_exception(prologPredName, Info, Name),
-     query_exception(prologPredArity, Info, Arity),
-     query_exception(prologPredModule, Info, Module)
-    },
-    !,
-    [  '~N~s:~d:0: ~a executing ~s:~s/~d:'-[FileName, LN,Level,Module,Name,Arity] ],
-     [nl],
-     c_caller( Info, Level, LC).
-prolog_caller( Info, Level, LC ) -->
-    {
-     query_exception(prologPredFile, Info, FileName),
-     query_exception(prologPredName, Info, Name),
-     query_exception(prologPredArity, Info, Arity),
-     query_exception(prologPredModule, Info, Module)
- },
-     !,
-	     [  '~N~s:1:0: ~a executing ~s:~s/~d:'-[FileName, Level,Module,Name,Arity] ],
-     [nl],
-     c_caller( Info, Level, LC).
-
-prolog_caller( Info, Level, LC ) -->
-    [  '~Nuser:~d:0: ~a in top-level goal.'-[0,Level]],
-    [nl],
-    c_caller( Info, Level, LC).
-
-c_caller( Info, Level, _LC ) -->
-    {
-     query_exception(errorFile, Info, FileName),
-     query_exception(errorLine, Info, LN),
-     query_exception(errorFunction, Info, F)
-    },
-    !,
-    [  '~N~s:~d:0: ~a in ~s():'-[FileName, LN,Level,F] ].
-c_caller( _Info, _Level, _LC ) --> [].
 
 event(redo, _Info) --> {fail}, [].
 event(fail, _Info) --> {fail}, [].
@@ -1505,3 +1433,4 @@ prolog:print_message(Severity, Msg) :-
 
 
 /** @} */
+<

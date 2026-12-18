@@ -121,6 +121,8 @@ static char SccsId[] = "%W% %G%";
 #define SYSTEM_STAT stat
 #endif
 
+static Term scan_to_list(TokEntry * t);
+
 typedef enum {
   YAP_START_PARSING,  /// initialization
   YAP_SCANNING,       /// input to list of tokens
@@ -158,6 +160,17 @@ static void clean_vars(VarEntry *p) {
 /// that can be understood by `term_location`
 ///
 
+
+
+static Term tokToPair( TokEntry *tok) {
+  CACHE_REGS
+
+    Term ttok =  Yap_tokFullRep(tok);
+  HR[0] = ttok;
+  RESET_VARIABLE(HR+1);
+  HR += 2;
+  return AbsPair(HR-2);
+}
 
 #ifdef O_QUASIQUOTATIONS
 /** '$qq_open'(+QQRange, -Stream) is det.
@@ -356,15 +369,6 @@ static Term scanToList(TokEntry *tok, TokEntry *errtok) {
 }
 #endif
 
-static Term tokToPar( TokEntry *tok) {
-  CACHE_REGS
-
-    Term ttok =  Yap_tokFullRep(tok);
-  HR[0] = ttok;
-  RESET_VARIABLE(HR+1);
-  HR += 2;
-  return AbsPair(HR-2);
-}
 /**
    @pred scan_stream( +Stream, -Tokens )
    Generate a list of tokens from a scan of the (input) stream, Tokens are of
@@ -584,7 +588,7 @@ Term Yap_syntax_error__(const char *file, const char *function, int lineno,Term 
 	bufa = NULL;
       } else {
 #if HAVE_FTELLO
-	fseeko(GLOBAL_Stream[sno].file, errpos, SEEK_SET);
+v	fseeko(GLOBAL_Stream[sno].file, errpos, SEEK_SET);
 #else
 	fseek(GLOBAL_Stream[sno].file, errpos, SEEK_SET);
 #endif
@@ -645,7 +649,7 @@ Term Yap_syntax_error__(const char *file, const char *function, int lineno,Term 
   const char *s = msg ? msg: "";
   Term why = MkStringTerm( s);
   e->culprit = NULL;
-  e->culprit_t = ;
+  e->culprit_t = Yap_SaveTerm(scan_to_list(start)) ;
   Term culprit =Yap_MkApplTerm(FunctorShortSyntaxError, 1,&why);
 
   Yap_MkErrorRecord(e, file, function, lineno, SYNTAX_ERROR,
@@ -977,22 +981,28 @@ static bool is_goal(Term t)
   if (!IsApplTerm(t))
     return false;
   Functor f = FunctorOfTerm(t);
+
   return f == FunctorQuery || f == FunctorAssert1;
 }
 
 static Term scan_to_list(TokEntry * t)
 {
-  Term   vs = TermNil;
   Term end;
+  Term vs = 0;
   while (t) {
-    Term tt = tokToPair(t);
-    if (vs == TermNil) {
-      vs = tt;
+          if (t->TokSize==0) {
+	t = t->TokNext;
+	continue;
+      }
+
+    Term tt = MkPairTerm(Yap_tokFullRep(t), TermNil);
+    if (vs != 0) {
       end = TailOfTerm(vs);
-    } else {
-      *VarOfTerm(end) = tt;
-      end = TailOfTerm(tt);
+      if (!t) {
+	*VarOfTerm(end) = tt;
+      }
     }
+    vs = tt;
     t = t->TokNext;
   }
   return vs;
@@ -1027,6 +1037,7 @@ static bool complete_processing(FEnv *fe, int sno, TokEntry *tokstart) {
   Yap_clean_tokenizer();
 
   if (LOCAL_ParserAuxBase) {
+
 
     LOCAL_ParserAuxBase = NULL;
   }

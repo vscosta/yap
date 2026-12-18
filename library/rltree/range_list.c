@@ -97,7 +97,7 @@ RL_Tree *new_rl(NUM max_size) {
   RL_Tree *new;
   RL_Node *buf_ptr;
   short q;
-  NUM qi, tmp;
+  NUM qi; //, tmp;
 
   if (max_size < 2)
     max_size = 2;
@@ -123,11 +123,11 @@ RL_Tree *new_rl(NUM max_size) {
 
   buf_ptr->i_node.num_subnodes = 1;
   quadrant_interval(new, 1, max_size, &qi);
-  tmp = qi + 1;
+//  tmp = qi + 1;
   for (q = 2; q <= BRANCH_FACTOR; ++q) {
     if (max_size < qi * (q - 1) + 1) // 16 32 48 64 - 32
       set_quadrant(new->root, q, R_IGNORE);
-    tmp += qi; // max_size=16  16+1
+  //  tmp += qi; // max_size=16  16+1
   }
 
   return new;
