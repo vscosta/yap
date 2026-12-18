@@ -812,15 +812,20 @@ int Yap_encoding_error__(const char *file, const char *function, int line ,int c
   //  return ch;
 
   //  return ch;
-  if (st &&st->status & RepClose_Prolog_f) {
-    if (st) {
-      Yap_CloseStream(st - GLOBAL_Stream);
-    }
+  if (!st) {
+    /* no stream: this is a text conversion error (e.g. an invalid code point
+       being encoded as UTF-8), so report it as such */
+    Yap_ThrowError(REPRESENTATION_ERROR_CHARACTER_CODE, MkIntTerm(ch), "%s",
+                   msg ? msg : "character encoding error");
+    return EOF;
+  }
+  if (st->status & RepClose_Prolog_f) {
+    Yap_CloseStream(st - GLOBAL_Stream);
     return EOF;
   }
   if (st->status & FailOnScanError_Stream_f)
     return 0;
-  if (!st ||st->status & RepError_Prolog_f || trueGlobalPrologFlag(ISO_FLAG)) {
+  if (st->status & RepError_Prolog_f || trueGlobalPrologFlag(ISO_FLAG)) {
     Yap_syntax_error__(file, function, line,  MkIntTerm(ch), st-GLOBAL_Stream, start, err, msg, ch);
     return EOF;
   } else {

@@ -199,16 +199,20 @@ static int CodePointFromCharTerm(Term t  USES_REGS) {
     return 0;
   }
   if (!IsAtomTerm(t)) {
-    Yap_ThrowError(REPRESENTATION_ERROR_CHARACTER, t, NULL);
+    Yap_ThrowError(TYPE_ERROR_CHARACTER, t, NULL);
     return 0;
   }
   Atom at = AtomOfTerm(t);
   unsigned char *s = RepAtom(at)->UStrOfAE;
   utf8proc_int32_t c;
-  s += get_utf8(s, 1, &c);
-  return c;
+  if (s[0] == '\0') {
+    Yap_ThrowError(TYPE_ERROR_CHARACTER, t, NULL);
+    return 0;
+  }
+  s += get_utf8(s, -1, &c);
+  /* an atom with more than one character is not a character */
   if (s[0] != '\0') {
-    Yap_ThrowError(REPRESENTATION_ERROR_CHARACTER, t, NULL);
+    Yap_ThrowError(TYPE_ERROR_CHARACTER, t, NULL);
     return 0;
   }
   return c;
@@ -230,7 +234,7 @@ static int CodePointFromCodeTerm(Term t USES_REGS) {
     return 0;
   }
   Int ch = IntegerOfTerm(t);
-  if (ch < -1) {
+  if (ch < -1 || ch > CHARCODE_MAX) {
     Yap_ThrowError(REPRESENTATION_ERROR_CHARACTER_CODE, t, NULL);
     return 0;
   }
@@ -259,7 +263,7 @@ static int CodePointFromCharTerm_or_code(Term t, bool *is_char) {
   }
   unsigned char *s0 = RepAtom(AtomOfTerm(t))->UStrOfAE;
   int val;
-  s0 += get_utf8(s0, 1, &val);
+  s0 += get_utf8(s0, -1, &val);
   if (s0[0] != '\0') {
     Yap_ThrowError(REPRESENTATION_ERROR_CHARACTER, t, NULL);
     return 0;

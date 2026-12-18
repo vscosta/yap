@@ -438,9 +438,12 @@ X_API bool YAP_IsWideAtom(YAP_Atom a) {
   const unsigned char *s = RepAtom(a)->UStrOfAE;
   int32_t v;
   while (*s) {
-    size_t n = get_utf8(s, 1, &v);
+    size_t n = get_utf8(s, -1, &v);
     if (n > 1)
       return true;
+    if (n == 0)
+      break;
+    s += n;
   }
   return false;
 }
@@ -459,9 +462,10 @@ X_API const wchar_t *YAP_WideAtomName(YAP_Atom a) {
   size_t n = strlen_utf8(s);
   wchar_t *dest = Malloc((n + 1) * sizeof(wchar_t)), *o = dest;
   while (*s) {
-    size_t n = get_utf8(s, 1, &v);
+    size_t n = get_utf8(s, -1, &v);
     if (n == 0)
       return NULL;
+    s += n;
     *o++ = v;
   }
   o[0] = '\0';
@@ -2980,7 +2984,7 @@ X_API size_t YAP_UTF8_TextLength(Term t) {
         Atom at = AtomOfTerm(hd);
         unsigned char *s = RepAtom(at)->UStrOfAE;
         int32_t ch;
-        get_utf8(s, 1, &ch);
+        get_utf8(s, -1, &ch);
         c = ch;
       } else if (IsIntegerTerm(hd)) {
         c = IntegerOfTerm(hd);
