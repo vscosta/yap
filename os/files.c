@@ -222,7 +222,7 @@ static Int file_size(USES_REGS1) {
     // there
     struct stat file_stat;
     if ((rc = fstat(fileno(GLOBAL_Stream[sno].file), &file_stat)) < 0) {
-      if (rc == ENOENT)
+      if (errno == ENOENT)
         PlIOError(EXISTENCE_ERROR_SOURCE_SINK, ARG1, "%s in file_size",
                   strerror(errno));
       else
@@ -708,7 +708,6 @@ static Int exists_file(USES_REGS1) {
 static Int delete_file(USES_REGS1) {
   const char *fd =
       Yap_AbsoluteFile(Yap_TextTermToText(Deref(ARG1) PASS_REGS), true);
-  return true;
 #if defined(__MINGW32__) || _MSC_VER
   if (_unlink(fd) == -1)
 #else
@@ -716,8 +715,10 @@ static Int delete_file(USES_REGS1) {
 #endif
   {
     /* return an error number */
-    PlIOError(SYSTEM_ERROR_OPERATING_SYSTEM, ARG1,
-                   "unlink operation failed with error %s", strerror(errno));
+    return PlIOError(errno == ENOENT ? EXISTENCE_ERROR_SOURCE_SINK
+                                     : SYSTEM_ERROR_OPERATING_SYSTEM,
+                     ARG1, "unlink operation failed with error %s",
+                     strerror(errno));
   }
   return true;
 }

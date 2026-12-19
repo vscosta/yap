@@ -190,9 +190,30 @@ typedef struct branch_descriptor {
   Term cm; /* if a banch is associated with a commit */
 } branch;
 
+/* pending work for c_arg(): either a term still to be compiled, or the pop
+   instruction that closes a structure once all its arguments are done */
+typedef struct arg_frame {
+  struct arg_frame *next;
+  Term t;
+  Int argno;
+  unsigned int arity;
+  unsigned int level;
+  bool pop;
+} arg_frame;
+
+#define INITIAL_BRANCH_DEPTH 256
+/* c_goal() recurses once per nested control construct, taking a little over
+   2KB of C stack each time: fail cleanly before we run out */
+#define MAX_GOAL_DEPTH 2500
+
 typedef struct compiler_struct_struct {
-  branch parent_branches[256];
+  branch parent_branches[INITIAL_BRANCH_DEPTH];
+  branch *branches; /* parent_branches, or a larger block in compiler memory */
+  branch *branches_end;
   branch *branch_pointer;
+  arg_frame *arg_todo;
+  arg_frame *arg_free;
+  int goal_depth;
   PInstr *BodyStart;
   Ventry *vtable;
   CExpEntry *common_exps;
@@ -239,6 +260,7 @@ static void c_test(Int, Term, compiler_struct *);
 static void c_bifun(basic_preds, Term, Term, Term, Term, Term,
                     compiler_struct *);
 static void c_goal(Term, Term, compiler_struct *);
+static void c_goal_node(Term, Term, compiler_struct *);
 static void c_body(Term, Term, compiler_struct *);
 static void c_head(Term, compiler_struct *);
 static bool usesvar(compiler_vm_op);
@@ -259,7 +281,22 @@ static void c_optimize(PInstr *);
 static void compile_sf_term(Term, int);
 #endif
 
+static void init_branches(compiler_struct *cglobs) {
+  cglobs->branches = cglobs->branch_pointer = cglobs->parent_branches;
+  cglobs->branches_end = cglobs->parent_branches + INITIAL_BRANCH_DEPTH;
+}
+
 static void push_branch(int id, Term cmvar, compiler_struct *cglobs) {
+  if (cglobs->branch_pointer == cglobs->branches_end) {
+    /* deeply nested control constructs: double the stack */
+    size_t used = cglobs->branch_pointer - cglobs->branches;
+    branch *nb = (branch *)Yap_AllocCMem(2 * used * sizeof(branch),
+                                         &cglobs->cint);
+    memcpy(nb, cglobs->branches, used * sizeof(branch));
+    cglobs->branches = nb;
+    cglobs->branches_end = nb + 2 * used;
+    cglobs->branch_pointer = nb + used;
+  }
   cglobs->branch_pointer->id = id;
   cglobs->branch_pointer->cm = cmvar;
   cglobs->branch_pointer++;
@@ -299,18 +336,42 @@ static inline int active_branch(int i, int onbranch) {
   (Addr(v) < cglobs->cint.freep0 || Addr(v) > cglobs->cint.freep)
 #endif
 
+static bool is_sequence(Term g) {
+  if (IsVarTerm(g) || !IsApplTerm(g))
+    return false;
+  Functor f = FunctorOfTerm(g);
+  return f == FunctorComma || f == FunctorOr || f == FunctorVBar;
+}
+
 static Term replace_cuts(Term g, bool left, Term commitvar) {
   if (IsApplTerm(g)) {
     Functor f = FunctorOfTerm(g);
     Term ts[2];
-    if (f == FunctorComma ||  f == FunctorOr || f == FunctorVBar) {
-      Term t1 = ArgOfTerm(1,g);
-      Term t2 = ArgOfTerm(2,g);
-      ts[0] = replace_cuts(t1, left, commitvar );
-      ts[1] = replace_cuts(t2, false, commitvar);
-      if (t1 == ts[0] && t2 == ts[1])
-	return g;
-      return Yap_MkApplTerm(f,2,ts);
+    if (is_sequence(g)) {
+      /* walk the right spine without recursion: conjunctions can be long */
+      size_t i, n = 0;
+      Term tail, *nodes;
+
+      for (tail = g; is_sequence(tail); tail = ArgOfTerm(2, tail))
+        n++;
+      if (!(nodes = (Term *)malloc(n * sizeof(Term)))) {
+        Yap_ThrowError(RESOURCE_ERROR_HEAP, TermNil, "compiling a long body");
+        return g;
+      }
+      for (i = 0, tail = g; i < n; i++, tail = ArgOfTerm(2, tail))
+        nodes[i] = tail;
+      tail = replace_cuts(tail, false, commitvar);
+      for (i = n; i > 0; i--) {
+        Term node = nodes[i - 1];
+        ts[0] = replace_cuts(ArgOfTerm(1, node), i == 1 && left, commitvar);
+        ts[1] = tail;
+        if (ArgOfTerm(1, node) == ts[0] && ArgOfTerm(2, node) == ts[1])
+          tail = node;
+        else
+          tail = Yap_MkApplTerm(FunctorOfTerm(node), 2, ts);
+      }
+      free(nodes);
+      return tail;
     }
     if (f == FunctorArrow ||  f == FunctorSoftCut || f == FunctorModule) {
       Term t2 = ArgOfTerm(2,g);
@@ -637,7 +698,7 @@ inline static void c_args(Term app, unsigned int level,
   if (level == 0) {
     if (Arity >= MaxTemps) {
       Yap_ThrowError(SYSTEM_ERROR_COMPILER, app,
-                     "exceed maximum arity (%ud) of compiled goal", MaxTemps);
+                     "exceed maximum arity (%d) of compiled goal", (int)MaxTemps);
       save_machine_regs();
       siglongjmp(cglobs->cint.CompilerBotch, COMPILER_ERR_BOTCH);
     }
@@ -708,9 +769,26 @@ static int try_store_as_dbterm(Term t, Int argno, unsigned int arity, int level,
   return true;
 }
 
-static void c_arg(Int argno, Term t, unsigned int arity, unsigned int level,
-                  compiler_struct *cglobs) {
-restart:
+static void push_arg(Int argno, Term t, unsigned int arity, unsigned int level,
+                     bool pop, compiler_struct *cglobs) {
+  arg_frame *f = cglobs->arg_free;
+
+  if (f)
+    cglobs->arg_free = f->next;
+  else
+    f = (arg_frame *)Yap_AllocCMem(sizeof(arg_frame), &cglobs->cint);
+  f->argno = argno;
+  f->t = t;
+  f->arity = arity;
+  f->level = level;
+  f->pop = pop;
+  f->next = cglobs->arg_todo;
+  cglobs->arg_todo = f;
+}
+
+/* compile a single node; sub-terms are pushed on the work list, last first */
+static void c_arg_node(Int argno, Term t, unsigned int arity,
+                       unsigned int level, compiler_struct *cglobs) {
   if (IsVarTerm(t)) {
     c_var(t, argno, arity, level, cglobs);
   } else if (IsAtomTerm(t)) {
@@ -862,18 +940,14 @@ restart:
     else
       Yap_emit((cglobs->onhead ? unify_list_op : write_list_op), Zero, Zero,
                &cglobs->cint);
-    ++level;
-    c_arg(1, HeadOfTerm(t), 2, level, cglobs);
     if (argno == (Int)arity) {
-      /* optimise for tail recursion */
-      t = TailOfTerm(t);
-      goto restart;
+      /* in last position the tail keeps argno and arity */
+      push_arg(argno, TailOfTerm(t), arity, level + 1, false, cglobs);
+    } else {
+      push_arg(0, TermNil, 0, level, true, cglobs);
+      push_arg(2, TailOfTerm(t), 2, level + 1, false, cglobs);
     }
-    c_arg(2, TailOfTerm(t), 2, level, cglobs);
-    --level;
-    if (argno != (Int)arity) {
-      pop_code(level, cglobs);
-    }
+    push_arg(1, HeadOfTerm(t), 2, level + 1, false, cglobs);
   } else if (IsRefTerm(t)) {
     if (!(cglobs->cint.CurrentPred->PredFlags &
           (DynamicPredFlag | LogUpdatePredFlag))) {
@@ -912,7 +986,8 @@ restart:
         return;
       }
     }
-    cglobs->space_used += 1 + arity;
+    /* functor cell plus arguments of this term (arity is the parent's) */
+    cglobs->space_used += 1 + ArityOfFunctor(FunctorOfTerm(t));
     if (level == 0)
       Yap_emit((cglobs->onhead ? get_struct_op : put_struct_op),
                (CELL)FunctorOfTerm(t), argno, &cglobs->cint);
@@ -922,14 +997,35 @@ restart:
     else
       Yap_emit((cglobs->onhead ? unify_struct_op : write_struct_op),
                (CELL)FunctorOfTerm(t), Zero, &cglobs->cint);
-    ++level;
-    c_args(t, level, cglobs);
-    --level;
-    if (argno != (Int)arity) {
-      pop_code(level, cglobs);
+    if (argno != (Int)arity)
+      push_arg(0, TermNil, 0, level, true, cglobs);
+    {
+      unsigned int i, n = ArityOfFunctor(FunctorOfTerm(t));
+
+      for (i = n; i > 0; --i)
+        push_arg(i, ArgOfTerm(i, t), n, level + 1, false, cglobs);
     }
   }
+}
+
+static void c_arg(Int argno, Term t, unsigned int arity, unsigned int level,
+                  compiler_struct *cglobs) {
+  arg_frame *outer = cglobs->arg_todo;
+
+  c_arg_node(argno, t, arity, level, cglobs);
+  while (cglobs->arg_todo != outer) {
+    arg_frame *f = cglobs->arg_todo;
+    arg_frame job = *f;
+
+    cglobs->arg_todo = f->next;
+    f->next = cglobs->arg_free;
+    cglobs->arg_free = f;
+    if (job.pop)
+      pop_code(job.level, cglobs);
+    else
+      c_arg_node(job.argno, job.t, job.arity, job.level, cglobs);
   }
+}
 
 
 static void c_eq(Term t1, Term t2, compiler_struct *cglobs) {
@@ -1469,21 +1565,20 @@ static void c_functor(Term Goal, Term mod, compiler_struct *cglobs) {
   }
 }
 
+/* can this goal be dropped from the end of a clause? Disjunctions cannot:
+   (true;true) leaves a choice-point and has two solutions. */
 static int IsTrueGoal(Term t) {
-  if (IsVarTerm(t))
-    return (false);
-  if (IsApplTerm(t)) {
+  while (!IsVarTerm(t) && IsApplTerm(t)) {
     Functor f = FunctorOfTerm(t);
-    if (f == FunctorModule) {
-      return (IsTrueGoal(ArgOfTerm(2, t)));
+    if (f == FunctorComma || f == FunctorArrow || f == FunctorSoftCut) {
+      if (!IsTrueGoal(ArgOfTerm(1, t)))
+        return (false);
+    } else if (f != FunctorModule) {
+      return (false);
     }
-    if (f == FunctorComma || f == FunctorOr || f == FunctorVBar ||
-        f == FunctorArrow || f == FunctorSoftCut) {
-      return (IsTrueGoal(ArgOfTerm(1, t)) && IsTrueGoal(ArgOfTerm(2, t)));
-    }
-    return (false);
+    t = ArgOfTerm(2, t);
   }
-  return (t == MkAtomTerm(AtomTrue));
+  return (!IsVarTerm(t) && t == MkAtomTerm(AtomTrue));
 }
 
 static void emit_special_label(Term Goal, compiler_struct *cglobs) {
@@ -1534,7 +1629,7 @@ static void emit_special_label(Term Goal, compiler_struct *cglobs) {
   }
 }
 
-static void c_goal(Term Goal, Term mod, compiler_struct *cglobs) {
+static void c_goal_node(Term Goal, Term mod, compiler_struct *cglobs) {
   CACHE_REGS
   Functor f;
   PredEntry *p;
@@ -1842,12 +1937,16 @@ static void c_goal(Term Goal, Term mod, compiler_struct *cglobs) {
       return;
     } else if (f == FunctorComma) {
       int save = cglobs->onlast;
-      Term t2 = ArgOfTerm(2, Goal);
 
+      /* loop along the conjunction, so that its length costs no C stack */
       cglobs->onlast = false;
-      c_goal(ArgOfTerm(1, Goal), mod, cglobs);
+      do {
+        c_goal(ArgOfTerm(1, Goal), mod, cglobs);
+        Goal = ArgOfTerm(2, Goal);
+      } while (!IsVarTerm(Goal) && IsApplTerm(Goal) &&
+               FunctorOfTerm(Goal) == FunctorComma);
       cglobs->onlast = save;
-      c_goal(t2, mod, cglobs);
+      c_goal(Goal, mod, cglobs);
       return;
     } else if (f == FunctorNot || f == FunctorAltNot) {
       CACHE_REGS
@@ -2170,6 +2269,18 @@ static void c_goal(Term Goal, Term mod, compiler_struct *cglobs) {
   }
 }
 
+static void c_goal(Term Goal, Term mod, compiler_struct *cglobs) {
+  if (++cglobs->goal_depth > MAX_GOAL_DEPTH) {
+    Yap_ThrowError(SYSTEM_ERROR_COMPILER, TermNil,
+                   "control constructs nested more than %d deep",
+                   MAX_GOAL_DEPTH);
+    save_machine_regs();
+    siglongjmp(cglobs->cint.CompilerBotch, COMPILER_ERR_BOTCH);
+  }
+  c_goal_node(Goal, mod, cglobs);
+  --cglobs->goal_depth;
+}
+
 static void c_body(Term Body, Term mod, compiler_struct *cglobs) {
   cglobs->onhead = false;
   cglobs->BodyStart = cglobs->cint.cpc;
@@ -2211,7 +2322,7 @@ static void c_head(Term t, compiler_struct *cglobs) {
   cglobs->onhead = true;
   cglobs->onlast = false;
   cglobs->curbranch = cglobs->onbranch = 0;
-  cglobs->branch_pointer = cglobs->parent_branches;
+  init_branches(cglobs);
   cglobs->space_used = 0;
   cglobs->space_op = NULL;
   if (IsAtomTerm(t)) {
@@ -2820,7 +2931,7 @@ static int checktemp(Int arg, Int rn, compiler_vm_op ic,
     }
   if (++cglobs->MaxCTemps == MaxTemps) {
     Yap_ThrowError(SYSTEM_ERROR_COMPILER, TermNil,
-                   " maximum termporary limit MaxCTmps (%d) exceeded.",
+                   " maximum temporary limit MaxCTemps (%d) exceeded.",
                    cglobs->MaxCTemps);
     save_machine_regs();
     siglongjmp(cglobs->cint.CompilerBotch, COMPILER_ERR_BOTCH);
@@ -3601,7 +3712,10 @@ yamop *Yap_cclause(volatile Term inp_clause, Int NOfArgs, Term mod,
       (Term *)(HR + maxvnum + (sizeof(Int) / sizeof(CELL)) * MaxTemps);
   memset(HR,0,sizeof(CELL)*(maxvnum + (sizeof(Int) / sizeof(CELL)) * MaxTemps + MaxTemps));
   cglobs.curbranch = cglobs.onbranch = 0;
-  cglobs.branch_pointer = cglobs.parent_branches;
+  init_branches(&cglobs);
+  /* the work list lives in compiler memory, so forget it after a restart */
+  cglobs.arg_todo = cglobs.arg_free = NULL;
+  cglobs.goal_depth = 0;
   cglobs.or_found = false;
   cglobs.max_args = 0;
   cglobs.nvars = 0;
@@ -3619,6 +3733,13 @@ yamop *Yap_cclause(volatile Term inp_clause, Int NOfArgs, Term mod,
   cglobs.hasdbrefs = false;
   if (IsVarTerm(my_clause)) {
     Yap_ThrowError(INSTANTIATION_ERROR, my_clause, " clause is not bound");
+    return 0;
+  }
+  if (!Yap_IsAcyclicTerm(my_clause)) {
+    /* the compiler would never terminate; do not pass the cyclic term on to
+       the error printer */
+    Yap_ThrowError(DOMAIN_ERROR_OUT_OF_RANGE, TermNil,
+                   "cannot compile a cyclic term as a clause");
     return 0;
   }
   if (IsApplTerm(my_clause) && FunctorOfTerm(my_clause) == FunctorAssert) {

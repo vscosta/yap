@@ -2814,9 +2814,9 @@ LOCAL_instruction = _write_longint;
 #endif
       ENDOp();
 
-   Op(unify_l_bigint_write, od);
+   Op(unify_l_bigint_write, oN);
       SREG[0] = AbsAppl(PREG->y_u.oN.b);
-      PREG = NEXTOP(PREG, od);
+      PREG = NEXTOP(PREG, oN);
       GONext();
       ENDOp();
 

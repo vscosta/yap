@@ -556,7 +556,7 @@ static Int put_char_1(USES_REGS1) { /* '$put'(,N)                      */
   must_be_atom(t2);
   Atom at = AtomOfTerm(t2);
   unsigned char *s = RepAtom(at)->UStrOfAE;
-  s += get_utf8(s, 1, &ch);
+  s += get_utf8(s, -1, &ch);
   GLOBAL_Stream[sno].stream_wputc(sno, ch);
   /*
    * if (!(GLOBAL_Stream[sno].status & Null_Stream_f))
@@ -585,7 +585,7 @@ static Int put_char(USES_REGS1) { /* '$put'(Stream,N)                      */
   must_be_atom(t2);
   Atom at = AtomOfTerm(t2);
   unsigned char *s = RepAtom(at)->UStrOfAE;
-  s += get_utf8(s, 1, &ch);
+  s += get_utf8(s, -1, &ch);
   GLOBAL_Stream[sno].stream_wputc(sno, ch);
   /*
    * if (!(GLOBAL_Stream[sno].status & Null_Stream_f))

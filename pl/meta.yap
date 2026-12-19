@@ -301,11 +301,11 @@ false,
 '$expand_goals'((:-A),(:-A1),
 	(:-AO),HM,SM,BM,HVars) :- !,
 	'$expand_goals'(A,A1,AO,HM,SM,BM,HVars).
-'$expand_goals'(ignore(A),ignore(A1),
+'$expand_goals'(ignore(A),(A1->true;true),
 	(AO-> true ; true),HM,SM,BM,HVars) :- !,
 	'$expand_goals'(A,A1,AO0,HM,SM,BM,HVars),
     '$clean_cuts'(AO0, AO).
-'$expand_goals'(once(A),once(A1),
+'$expand_goals'(once(A),(A1->true),
 	(AO-> true),HM,SM,BM,HVars) :- !,
 	'$expand_goals'(A,A1,AO0,HM,SM,BM,HVars),
     '$clean_cuts'(AO0, AO).

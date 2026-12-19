@@ -121,6 +121,8 @@ static char SccsId[] = "%W% %G%";
 #define SYSTEM_STAT stat
 #endif
 
+static Term scan_to_list(TokEntry *);
+
 typedef enum {
   YAP_START_PARSING,  /// initialization
   YAP_SCANNING,       /// input to list of tokens
@@ -130,8 +132,6 @@ typedef enum {
   YAP_PARSING_ERROR,   /// oom or syntax error
   YAP_PARSING_FINISHED /// exit parser
 } parser_state_t;
-
-static Term scan_to_list( TokEntry *);
 
 static Term is_output_list(Term t)
 {
@@ -159,6 +159,17 @@ static void clean_vars(VarEntry *p) {
 /// that can be understood by `term_location`
 ///
 
+
+
+static Term tokToPair( TokEntry *tok) {
+  CACHE_REGS
+
+    Term ttok =  Yap_tokFullRep(tok);
+  HR[0] = ttok;
+  RESET_VARIABLE(HR+1);
+  HR += 2;
+  return AbsPair(HR-2);
+}
 
 #ifdef O_QUASIQUOTATIONS
 /** '$qq_open'(+QQRange, -Stream) is det.
@@ -357,15 +368,6 @@ static Term scanToList(TokEntry *tok, TokEntry *errtok) {
 }
 #endif
 
-static Term tokToPair( TokEntry *tok) {
-  CACHE_REGS
-    Term ttok =  Yap_tokFullRep(tok);
-
-  HR[0] = ttok;
-  RESET_VARIABLE(HR+1);
-  HR += 2;
-  return AbsPair(HR-2);
-}
 /**
    @pred scan_stream( +Stream, -Tokens )
    Generate a list of tokens from a scan of the (input) stream, Tokens are of
@@ -585,7 +587,7 @@ Term Yap_syntax_error__(const char *file, const char *function, int lineno,Term 
 	bufa = NULL;
       } else {
 #if HAVE_FTELLO
-	fseeko(GLOBAL_Stream[sno].file, errpos, SEEK_SET);
+v	fseeko(GLOBAL_Stream[sno].file, errpos, SEEK_SET);
 #else
 	fseek(GLOBAL_Stream[sno].file, errpos, SEEK_SET);
 #endif
@@ -807,15 +809,20 @@ int Yap_encoding_error__(const char *file, const char *function, int line ,int c
   //  return ch;
 
   //  return ch;
-  if (st &&st->status & RepClose_Prolog_f) {
-    if (st) {
-      Yap_CloseStream(st - GLOBAL_Stream);
-    }
+  if (!st) {
+    /* no stream: this is a text conversion error (e.g. an invalid code point
+       being encoded as UTF-8), so report it as such */
+    Yap_ThrowError(REPRESENTATION_ERROR_CHARACTER_CODE, MkIntTerm(ch), "%s",
+                   msg ? msg : "character encoding error");
+    return EOF;
+  }
+  if (st->status & RepClose_Prolog_f) {
+    Yap_CloseStream(st - GLOBAL_Stream);
     return EOF;
   }
   if (st->status & FailOnScanError_Stream_f)
     return 0;
-  if (!st ||st->status & RepError_Prolog_f || trueGlobalPrologFlag(ISO_FLAG)) {
+  if (st->status & RepError_Prolog_f || trueGlobalPrologFlag(ISO_FLAG)) {
     Yap_syntax_error__(file, function, line,  MkIntTerm(ch), st-GLOBAL_Stream, start, err, msg, ch);
     return EOF;
   } else {
@@ -976,6 +983,7 @@ static bool is_goal(Term t)
   if (!IsApplTerm(t))
     return false;
   Functor f = FunctorOfTerm(t);
+
   return f == FunctorQuery || f == FunctorAssert1;
 }
 
@@ -1030,6 +1038,7 @@ static bool complete_processing(FEnv *fe, int sno, TokEntry *tokstart) {
   Yap_clean_tokenizer();
 
   if (LOCAL_ParserAuxBase) {
+
 
     LOCAL_ParserAuxBase = NULL;
   }
