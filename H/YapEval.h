@@ -493,6 +493,7 @@ extern Term Yap_gmp_mul_int_big(Int, Term);
 extern Term Yap_gmp_div_int_big(Int, Term);
 extern Term Yap_gmp_div_big_int(Term, Int);
 extern Term Yap_gmp_div2_big_int(Term, Int);
+extern Term Yap_gmp_div2_int_big(Int, Term);
 extern Term Yap_gmp_fdiv_int_big(Int, Term);
 extern Term Yap_gmp_fdiv_big_int(Term, Int);
 extern Term Yap_gmp_and_int_big(Int, Term);
@@ -590,18 +591,13 @@ __Yap_Mk64IntegerTerm(YAP_LONG_LONG i USES_REGS) {
 #endif
 
 inline static Term add_int(Int i, Int j USES_REGS) {
-  UInt w = (UInt)i + (UInt)j;
-  if (i > 0) {
-    if (j > 0 && (Int)w < 0)
-      goto overflow;
-  } else {
-    if (j < 0 && (Int)w > 0)
-      goto overflow;
+  Int x;
+  /* the old test (sign of the wrapped sum) missed Int_MIN + Int_MIN == 0 */
+  if (__builtin_saddl_overflow(i, j, &x)) {
+    /* Integer overflow, we need to use big integers */
+    return Yap_gmp_add_ints(i, j);
   }
-  RINT((Int)w);
-  /* Integer overflow, we need to use big integers */
- overflow:
-  return Yap_gmp_add_ints(i, j);
+  RINT(x);
 }
 
 /* calculate the most significant bit for an integer */

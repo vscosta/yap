@@ -624,8 +624,15 @@ Term CopyTermToArena(Term t,
             HR = start;
             ASP = end;
         }
-        HB = HR;
         pf = HR;
+        if (IsVarTerm(t)) {
+          /* an attributed variable is the root: reserve the cell that will
+             hold the reference to the new variable, otherwise the new
+             attvar's functor would overwrite it */
+          RESET_VARIABLE(HR);
+          HR++;
+        }
+        HB = HR;
 	stt->err = YAP_NO_ERROR;
         stt->err = copy_complex_term(ap - 1, ap, share, copy_att_vars, pf, bindp,
                                 stt PASS_REGS);

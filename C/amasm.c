@@ -3240,7 +3240,7 @@ static yamop *do_pass(int pass_no, yamop **entry_codep, int assembling,
       break;
     case unify_last_longint_op:
       *clause_has_blobsp = TRUE;
-      code_p = a_ui(_unify_l_longint, _unify_l_bigint_write, code_p, pass_no,
+      code_p = a_ui(_unify_l_longint, _unify_l_longint_write, code_p, pass_no,
                     cip->cpc);
       break;
     case unify_last_bigint_op:

@@ -215,7 +215,11 @@ Yap_gmp_div_int_big(Int i, Term t)
 {
   CELL *pt = RepAppl(t);
   if (pt[1] == BIG_INT) {
-    /* cool */
+    /* cool: the integer is smaller in magnitude, except for Int_MIN // 2^63 */
+    if (i == Int_MIN && mpz_sgn(Yap_BigIntOfTerm(t)) > 0 &&
+        mpz_sizeinbase(Yap_BigIntOfTerm(t), 2) == 64 &&
+        mpz_scan1(Yap_BigIntOfTerm(t), 0) == 63)
+      return MkIntegerTerm(-1);
     return MkIntTerm(0);
   } else {
     MP_RAT new;
@@ -228,6 +232,22 @@ Yap_gmp_div_int_big(Int i, Term t)
   }
 }
 
+/* i div b: the integer is much smaller than the bignum, so the result is
+   0, or -1 if the quotient is negative (rounding towards -inf) */
+Term 
+Yap_gmp_div2_int_big(Int i, Term t)
+{
+  CELL *pt = RepAppl(t);
+  if (pt[1] == BIG_INT) {
+    MP_INT *b = Yap_BigIntOfTerm(t);
+    if (i != 0 && ((i < 0) != (mpz_sgn(b) < 0)))
+      return MkIntegerTerm(-1);
+    return MkIntegerTerm(0);
+  }
+  Yap_ThrowError(TYPE_ERROR_INTEGER, t, "div/2");
+  return 0L;
+}
+
 /* div b / i using temporary bigint new */
 Term 
 Yap_gmp_div_big_int(Term t, Int i)
@@ -237,27 +257,16 @@ Yap_gmp_div_big_int(Term t, Int i)
     MP_INT new;
     MP_INT *b = Yap_BigIntOfTerm(t);
 
+    if (i == 0) {
+      Yap_ThrowError(EVALUATION_ERROR_ZERO_DIVISOR, MkIntTerm(0), "// /2");
+    }
     mpz_init_set(&new, b);
-    if ( (-3 / 2) == -2 ) {
-      if (i > 0) {
-	mpz_tdiv_q_ui(&new, &new, i);
-      } else if (i == 0) {
-	Yap_ThrowError(EVALUATION_ERROR_ZERO_DIVISOR, MkIntTerm(0), "// /2");
-      } else {
-	/* we do not handle MIN_INT */
-	mpz_tdiv_q_ui(&new, &new, -i);
-	mpz_neg(&new, &new);
-      }
+    /* // truncates towards zero (integer_rounding_function = toward_zero) */
+    if (i > 0) {
+      mpz_tdiv_q_ui(&new, &new, (unsigned long)i);
     } else {
-      if (i > 0) {
-	mpz_fdiv_q_ui(&new, &new, i);
-      } else if (i == 0) {
-	Yap_ThrowError(EVALUATION_ERROR_ZERO_DIVISOR, MkIntTerm(0), "// /2");
-      } else {
-	/* we do not handle MIN_INT */
-	mpz_fdiv_q_ui(&new, &new, -i);
-	mpz_neg(&new, &new);
-      }
+      mpz_tdiv_q_ui(&new, &new, (unsigned long)(-(i + 1)) + 1UL);
+      mpz_neg(&new, &new);
     }
     return MkBigAndClose(&new);
   } else {
@@ -280,14 +289,15 @@ Yap_gmp_div2_big_int(Term t, Int i)
     MP_INT new;
     MP_INT *b = Yap_BigIntOfTerm(t);
 
+    if (i == 0) {
+      Yap_ThrowError(EVALUATION_ERROR_ZERO_DIVISOR, MkIntTerm(0), "div/2");
+    }
     mpz_init_set(&new, b);
+    /* div rounds towards minus infinity: floor(b/i) = -ceil(b/-i) if i < 0 */
     if (i > 0) {
-      mpz_fdiv_q_ui(&new, &new, i);
-    } else if (i == 0) {
-      Yap_ThrowError(EVALUATION_ERROR_ZERO_DIVISOR, MkIntTerm(0), "// /2");
+      mpz_fdiv_q_ui(&new, &new, (unsigned long)i);
     } else {
-      /* we do not handle MIN_INT */
-      mpz_fdiv_q_ui(&new, &new, -i);
+      mpz_cdiv_q_ui(&new, &new, (unsigned long)(-(i + 1)) + 1UL);
       mpz_neg(&new, &new);
     }
     return MkBigAndClose(&new);
@@ -341,18 +351,21 @@ Yap_gmp_ior_int_big(Int i, Term t)
 static void
 mpz_xor(MP_INT *new, MP_INT *r1, MP_INT *r2)
 {
-  MP_INT *n2, *n3;
-  
-  mpz_new(n2);
-  mpz_new(n3);
-  mpz_ior(new, r1, r2);
-  mpz_com(n2,  r1);
-  mpz_and(n2, n2, new);
-  mpz_com(n3,  r2);
-  mpz_and(n3, n3, new);
-  mpz_ior(new, n2, n3);
-  mpz_clear(n2);
-  mpz_clear(n3);
+  /* new may alias r1 or r2: use temporaries for everything */
+  MP_INT t, n2, n3;
+
+  mpz_init(&t);
+  mpz_init(&n2);
+  mpz_init(&n3);
+  mpz_ior(&t, r1, r2);
+  mpz_com(&n2, r1);
+  mpz_and(&n2, &n2, &t);
+  mpz_com(&n3, r2);
+  mpz_and(&n3, &n3, &t);
+  mpz_ior(new, &n2, &n3);
+  mpz_clear(&t);
+  mpz_clear(&n2);
+  mpz_clear(&n3);
 }
 #endif
 
@@ -542,11 +555,7 @@ Yap_gmp_div_big_big(Term t1, Term t2)
     MP_INT *b2 = Yap_BigIntOfTerm(t2);
 
     mpz_init_set(&new, b1);
-    if ( (-3 / 2) == -2 ) {
-      mpz_tdiv_q(&new, &new, b2);
-    } else {
-      mpz_fdiv_q(&new, &new, b2);
-    }
+    mpz_tdiv_q(&new, &new, b2);
     return MkBigAndClose(&new);
   } else {
     MP_RAT new;
@@ -728,7 +737,7 @@ Yap_gmp_mod_int_big(Int i1, Term t)
 
     if (mpz_sgn(b) > 0) {
       /* easy case next */
-      if (i1 > 0) {
+      if (i1 >= 0) {
 	/* 2 mod 23 -> 2 */
 	return MkIntegerTerm(i1);
       } else {
@@ -803,7 +812,11 @@ Yap_gmp_rem_int_big(Int i1, Term t)
   if (pt[1] != BIG_INT) {
     Yap_ThrowError(TYPE_ERROR_INTEGER, t, "rem/2");
   } else {
-    /* integer is much smaller */
+    /* integer is smaller in magnitude, except for Int_MIN rem 2^63 */
+    if (i1 == Int_MIN && mpz_sgn(Yap_BigIntOfTerm(t)) > 0 &&
+        mpz_sizeinbase(Yap_BigIntOfTerm(t), 2) == 64 &&
+        mpz_scan1(Yap_BigIntOfTerm(t), 0) == 63)
+      return MkIntTerm(0);
     return MkIntegerTerm(i1);
   }
   return 0L;
@@ -839,13 +852,15 @@ Yap_gmp_gcd_int_big(Int i, Term t)
   if (pt[1] != BIG_INT) {
     Yap_ThrowError(TYPE_ERROR_INTEGER, t, "gcd/2");
   } else {
-    /* integer is much smaller */
-    if (i > 0) {
-      return MkIntegerTerm(mpz_gcd_ui(NULL,Yap_BigIntOfTerm(t),i));
-    } else if (i == 0) {
-      return MkIntTerm(0);
+    /* gcd(0,B) = |B|; the magnitude of Int_MIN does not fit in an Int */
+    if (i == 0) {
+      return Yap_gmp_abs_big(t);
     } else {
-      return MkIntegerTerm(mpz_gcd_ui(NULL,Yap_BigIntOfTerm(t),-i));
+      unsigned long ui = (i > 0 ? (unsigned long)i : 0UL - (unsigned long)i);
+      unsigned long g = mpz_gcd_ui(NULL, Yap_BigIntOfTerm(t), ui);
+      if (g > (unsigned long)Int_MAX)
+        return Yap_gmp_add_ints(Int_MAX, 1);
+      return MkIntegerTerm((Int)g);
     }
   }
   return 0L;
@@ -981,10 +996,9 @@ Yap_gmp_exp_big_int(Term t, Int i)
       mpz_init(&new);
       mpz_pow_ui (&new, b, (unsigned long int)i);
     } else {
-      MP_INT new;
+      /* a bignum is never 0, 1 or -1 */
       if (i==0) return MkIntTerm(1);
-      mpz_init_set_si(&new, i);
-      mpz_powm (&new, b, &new, b);
+      Yap_ThrowError(TYPE_ERROR_FLOAT, t, "^/2");
     }
     return MkBigAndClose(&new);
   } else {
@@ -1000,11 +1014,21 @@ Yap_gmp_exp_int_big(Int i, Term t)
   CACHE_REGS
   CELL *pt = RepAppl(t);
   if (pt[1] == BIG_INT) {
-    Yap_ThrowError(RESOURCE_ERROR_HUGE_INT, t, "^/2");
+    MP_INT *e = Yap_BigIntOfTerm(t);
+    int odd = e->_mp_size != 0 && (e->_mp_d[0] & 1);
+    if (i == 1) return MkIntTerm(1);
+    if (i == -1) return MkIntTerm(odd ? -1 : 1);
+    if (mpz_sgn(e) > 0) {
+      if (i == 0) return MkIntTerm(0);
+      Yap_ThrowError(RESOURCE_ERROR_HUGE_INT, t, "^/2");
+    }
+    if (i == 0)
+      Yap_ThrowError(EVALUATION_ERROR_ZERO_DIVISOR, MkIntegerTerm(i), "^/2");
+    Yap_ThrowError(TYPE_ERROR_FLOAT, MkIntegerTerm(i), "^/2");
   } else {
-    MP_INT *b = Yap_BigIntOfTerm(t);
-    Float dbl = mpz_get_d(b);
-    return MkFloatTerm(pow(i,dbl));
+    MP_RAT *b = Yap_BigRatOfTerm(t);
+    Float dbl = mpq_get_d(b);
+    return MkFloatTerm(pow((double)i,dbl));
   }
   return 0L;
 }
@@ -1018,14 +1042,16 @@ Yap_gmp_exp_big_big(Term t1, Term t2)
   Float dbl1, dbl2;
 
   if (pt1[1] == BIG_INT && pt2[1] == BIG_INT) {
+    if (mpz_sgn(Yap_BigIntOfTerm(t2)) < 0)
+      Yap_ThrowError(TYPE_ERROR_FLOAT, t1, "^/2");
     Yap_ThrowError(RESOURCE_ERROR_HUGE_INT, t2, "^/2");
   } else {
-    if (pt1[1] != BIG_INT) {
+    if (pt1[1] == BIG_INT) {
       dbl1 = mpz_get_d(Yap_BigIntOfTerm(t1));
     } else {
       dbl1 = mpq_get_d(Yap_BigRatOfTerm(t1));
     }
-    if (pt2[2] != BIG_INT) {
+    if (pt2[1] == BIG_INT) {
       dbl2 = mpz_get_d(Yap_BigIntOfTerm(t2));
     } else {
       dbl2 = mpq_get_d(Yap_BigRatOfTerm(t2));
@@ -1658,7 +1684,7 @@ Yap_gmp_msb(Term t)
       Yap_ThrowError(DOMAIN_ERROR_NOT_LESS_THAN_ZERO, t,
 			    "msb/1 received negative bignum");
     }
-    return MkIntegerTerm(mpz_sizeinbase(big,2));
+    return MkIntegerTerm(mpz_sizeinbase(big,2)-1);
   } else {
     Yap_ThrowError(TYPE_ERROR_INTEGER, t, "popcount");    
   }

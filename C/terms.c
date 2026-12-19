@@ -122,6 +122,7 @@ v = v0=Yap_PopHandle(yv);				\
 
 #define RESET_TERM_VISITOR_3(first,tail,tail0,end)	\
   if (stt->err){   Term* pt0,*pt0_end;\
+    reset_list_of_term_vars_to(first, tail0 PASS_REGS);\
     while ((pop_sub_term(stt, &pt0, &pt0_end))){};			\
     stt->arenap= NULL;							\
       stt->bindp = NULL;   \
@@ -160,13 +161,21 @@ first = tail;\
  stt->err = 0;					\
    }
 
-static void reset_list_of_term_vars(Term t USES_REGS)
+/* reset the variables in the list t, stopping at the (external) tail stop:
+   elements of the tail were not marked by us and must be left alone. */
+static void reset_list_of_term_vars_to(Term t, Term stop USES_REGS)
 {
-  while (IsPairTerm(t)) {
-    Term v = HeadOfTerm(t);
+  while (t != stop && IsPairTerm(t)) {
+    /* raw head: the cell may hold a mark, so do not dereference it */
+    Term v = RepPair(t)[0];
     RESET_VARIABLE(VarOfTerm(v));
     t = TailOfTerm(t);
   }
+}
+
+static void reset_list_of_term_vars(Term t USES_REGS)
+{
+  reset_list_of_term_vars_to(t, TermNil PASS_REGS);
 }
 
 
@@ -223,9 +232,8 @@ static Term cyclic_complex_term(Term t USES_REGS) {
     // no cycles found
     return false;
    found:
-    while (pop_sub_term(stt, NULL, NULL)) {
+    while (pop_sub_term(stt, NULL, NULL)) {}
     stt->pt0=stt->pt=stt->max=NULL;
-    }
     return true;
 }
 
@@ -393,6 +401,8 @@ static Int var_in_term(USES_REGS1)
     stt->err = RESOURCE_ERROR_STACK;\
     continue;\
   }\
+  /* mark the variable, so that it is listed only once; callers reset the list */\
+  mSET(ptd0, TermNone);\
   if (end == NULL) {					\
     first = AbsPair(HR);\
   } else {\
@@ -436,7 +446,9 @@ static Term vars_in_complex_term(Term t,
 #undef SAVE_EXTRA
 #undef RESTORE_EXTRA
 
-  return  Yap_SortList(first PASS_REGS);
+  /* ISO: variables in order of first appearance (do not sort; sorting also
+     reordered/deduplicated an external tail and raised errors on partial tails) */
+  return first;
 }
 
 #undef SAVE_EXTRA
@@ -576,7 +588,6 @@ static Int variables_in_term(USES_REGS1) /* variables in term t		 */
     out = vars_in_complex_term(t, TermNil PASS_REGS);
     reset_list_of_term_vars(out PASS_REGS);
  }
-  out = Yap_SortList(out PASS_REGS);
     return Yap_unify(out,ARG2);
   }
 
@@ -592,13 +603,13 @@ static Int term_variables3(USES_REGS1) /* variables in term t		 */
    Term  t, out;
   t = Deref(ARG1);
   if (IsVarTerm(t)) {
-    out = MkPairTerm(MkGlobal(t),TermNil);
-  } else   if (!IsVarTerm(t) && IsPrimitiveTerm(t)) {
-    out = ARG3;
+    out = MkPairTerm(MkGlobal(t),Deref(ARG3));
+  } else   if (IsPrimitiveTerm(t)) {
+    out = Deref(ARG3);
     } else {
     out = vars_in_complex_term(t, Deref(ARG3) PASS_REGS);
+    reset_list_of_term_vars_to(out, Deref(ARG3) PASS_REGS);
   }
-      reset_list_of_term_vars(out PASS_REGS);
 
       return Yap_unify(out,ARG2);
 }
@@ -672,7 +683,7 @@ static Int term_variable_occurrences3(USES_REGS1) /* variables in term t		 */
   } else {
     out = occurrences_in_complex_term(t, Deref(ARG3) PASS_REGS);
   }
-      reset_list_of_term_vars(out PASS_REGS);
+      reset_list_of_term_vars_to(out, Deref(ARG3) PASS_REGS);
 
       return Yap_unify(out,ARG2);
 }
@@ -706,12 +717,13 @@ static Int term_variables_difference(USES_REGS1) /* variables in term t		 */
 {
   Term  t1, t2, out;
   t2 = Deref(ARG2);
-  // bind them
-  vars_in_complex_term(t2, TermNil PASS_REGS);
+  // mark them
+  mark_vars_in_complex_term(t2 PASS_REGS);
     // list of remainder
   t1 = Deref(ARG1);
   out = vars_in_complex_term(t1, TermNil PASS_REGS);
-    reset_list_of_term_vars(out PASS_REGS);
+  reset_list_of_term_vars(out PASS_REGS);
+  unmark_vars_in_complex_term(t2 PASS_REGS);
   return Yap_unify(out,ARG3);
 
 }
@@ -744,14 +756,15 @@ static Int term_variables_intersection(USES_REGS1) /* variables in term t		 */
 Term Yap_TermVariables(Term t, Term t0 USES_REGS) /* variables in term t  */
 {
    Term  out;
-  t = Deref(ARG1);
+  t = Deref(t);
+  t0 = Deref(t0);
   if (IsVarTerm(t)) {
     out = MkPairTerm(MkGlobal(t),t0);
   } else   if (!IsVarTerm(t) && IsPrimitiveTerm(t)) {
     out = t0;
     } else {
     out = vars_in_complex_term(t, t0 PASS_REGS);
-    reset_list_of_term_vars(out PASS_REGS);
+    reset_list_of_term_vars_to(out, t0 PASS_REGS);
   }
   return out;
 }
@@ -1285,6 +1298,7 @@ static Int varnumbers(USES_REGS1) /* variables in term t		 */
 #define RESTORE_EXTRA()  t0 = Yap_PopHandle(yv)
 
    vs0 = vars_in_complex_term(t0,TermNil PASS_REGS);
+   reset_list_of_term_vars(vs0 PASS_REGS);
 
 #undef SAVE_EXTRA
 #undef RESTORE_EXTRA

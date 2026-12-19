@@ -582,7 +582,8 @@ Int p_compare(USES_REGS1) { /* compare(?Op,?T1,?T2)	 */
 
    @{
 */
-inline static Int int_cmp(Int dif) { return dif; }
+/* compare, rather than subtract: the difference of two Ints can overflow */
+inline static Int int_cmp(Int i1, Int i2) { return i1 < i2 ? -1 : (i1 > i2 ? 1 : 0); }
 
 inline static Int flt_cmp(Float dif) {
   if (dif < 0.0)
@@ -605,7 +606,7 @@ static Int a_cmp(Term t1, Term t2 USES_REGS) {
     return flt_cmp(FloatOfTerm(t1) - FloatOfTerm(t2));
   }
   if (IsIntegerTerm(t1) && IsIntegerTerm(t2)) {
-    return int_cmp(IntegerOfTerm(t1) - IntegerOfTerm(t2));
+    return int_cmp(IntegerOfTerm(t1), IntegerOfTerm(t2));
   }
   t1 = Yap_Eval(t1);
   if (!t1) {
@@ -617,7 +618,7 @@ static Int a_cmp(Term t1, Term t2 USES_REGS) {
 
     if (IsIntegerTerm(t2)) {
       Int i2 = IntegerOfTerm(t2);
-      return int_cmp(i1 - i2);
+      return int_cmp(i1, i2);
     } else if (IsFloatTerm(t2)) {
       Float f2 = FloatOfTerm(t2);
 #if HAVE_ISNAN

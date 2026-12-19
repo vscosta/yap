@@ -2989,30 +2989,32 @@ Yap_TermHash(Term t, Int size, Int depth, int variant)
 {
   CACHE_REGS
   unsigned int i1;
+  yhandle_t yt = Yap_InitHandle(t);
   Term t1 = Deref(t);
 
   while (TRUE) {
     CELL *ar = hash_complex_term(&t1-1, &t1, depth, HR, FALSE PASS_REGS);
     if (ar == (CELL *)-1) {
       if (!Yap_ExpandPreAllocCodeSpace(0, NULL, TRUE)) {
-	Yap_ThrowError(RESOURCE_ERROR_AUXILIARY_STACK, ARG1, "overflow in term_hash");
-	return FALSE;
+	Yap_ThrowError(RESOURCE_ERROR_AUXILIARY_STACK, t1, "overflow in term_hash");
+	{ Yap_PopHandle(yt); return FALSE; }
       }
-      t1 = Deref(ARG1);
+      t1 = Deref(Yap_GetFromHandle(yt));
     } else if(ar == (CELL *)-2) {
       if (!Yap_dogc(PASS_REGS1)) {
 	Yap_ThrowError(RESOURCE_ERROR_STACK, TermNil, "in term_hash");
-	return FALSE;
+	{ Yap_PopHandle(yt); return FALSE; }
       }
-      t1 = Deref(ARG1);
+      t1 = Deref(Yap_GetFromHandle(yt));
     } else if (ar == NULL) {
-      return FALSE;
+      { Yap_PopHandle(yt); return FALSE; }
     } else {
       i1 = MurmurHashNeutral2((const void *)HR, CellSize*(ar-HR),0x1a3be34a);
       break;
     }
   }
   /* got the seed and hash from SWI-Prolog */
+  Yap_PopHandle(yt);
   return i1 % size;
 }
 
@@ -3181,6 +3183,24 @@ bool right_match(CELL *ptrr, CELL trl USES_REGS)
 }
 
 
+#ifdef RATIONAL_TREES
+/* d0 == d1 was reached through a cell that we linked to d1 on the way down:
+   we are going around a cycle that has already been matched. */
+static inline int variant_cycle_hit(CELL **tovisit, CELL d0)
+{
+  CELL **p;
+  for (p = tovisit; p < (CELL **)ASP; p += 4) {
+    if (p[0][0] == d0)
+      return TRUE;
+  }
+  return FALSE;
+}
+#define VARIANT_CYCLE_CHECK(d0, d1)  \
+  if ((d0) == (d1) && variant_cycle_hit(tovisit, d0)) continue;
+#else
+#define VARIANT_CYCLE_CHECK(d0, d1)
+#endif
+
 static int variant_complex(register CELL *pt0, register CELL *pt0_end, register
 			  CELL *pt1 USES_REGS)
 {
@@ -3229,6 +3249,7 @@ static int variant_complex(register CELL *pt0, register CELL *pt0_end, register
       if (!IsPairTerm(d1)) {
 	goto fail;
       }
+      VARIANT_CYCLE_CHECK(d0, d1)
 #ifdef RATIONAL_TREES
 	/* now link the two structures so that no one else will */
 	/* come here */
@@ -3262,6 +3283,7 @@ static int variant_complex(register CELL *pt0, register CELL *pt0_end, register
 	if (!IsApplTerm(d1)) {
 	  goto fail;
 	}
+	VARIANT_CYCLE_CHECK(d0, d1)
 	/* store the terms to visit */
 	  Functor f2;
 	ap2 = RepAppl(d0);

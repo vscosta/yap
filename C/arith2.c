@@ -216,17 +216,18 @@ p_div2(Term t1, Term t2 USES_REGS) {
 		    "// /2 with %d and %d", i1, i2);
 #endif
 	}
-	mod = i1%i2;
+	/* floor division, without computing i1 - mod, which can overflow */
+	res = i1 / i2;
+	mod = i1 % i2;
 	if (mod && (mod ^ i2) < 0)
-	  mod += i2;
-	res = (i1 - mod) / i2;
+	  res--;
 	RINT(res);
       }
     case (CELL)double_et:
       Yap_ThrowError(TYPE_ERROR_INTEGER, t2, "div/2");
     case (CELL)big_int_et:
 #ifdef USE_GMP
-      return Yap_gmp_div_int_big(IntegerOfTerm(t1), t2);
+      return Yap_gmp_div2_int_big(IntegerOfTerm(t1), t2);
 #endif
     default:
       return 0L;
@@ -710,7 +711,7 @@ ipow(Int x, Int p)
   if(p < 0) 
     return (-p % 2) ? x : ((CELL)1);
   if (x<0) {
-    sign=-1*(p&1);
+    sign=(p&1) ? -1 : 1;
     Int y = -x;
     if (-y != x)
       return 0;
@@ -749,19 +750,17 @@ p_exp(Term t1, Term t2 USES_REGS)
 	Int pow;
 
 	if (i2 < 0) {
-	  Yap_ThrowError(DOMAIN_ERROR_NOT_LESS_THAN_ZERO, t2,
-		    "%d ^ %d", i1, i2);
+	  /* ISO: only 1 and -1 have an integer power for negative exponents */
+	  if (i1 == 1) RINT(1);
+	  if (i1 == -1) RINT((i2 & 1) ? -1 : 1);
+	  if (i1 == 0)
+	    Yap_ThrowError(EVALUATION_ERROR_ZERO_DIVISOR, t1, "%ld ^ %ld", (long)i1, (long)i2);
+	  Yap_ThrowError(TYPE_ERROR_FLOAT, t1, "%ld ^ %ld", (long)i1, (long)i2);
 	}
 	if (!i2)
 	  RINT(1);
 	if (i1 == 0) {
 	  RINT(0);
-	}
-	if (i2 < 0) {
-	  if (i2==-1)
-	    RFLOAT(1/i1);
-	  Yap_ThrowError(EVALUATION_ERROR_UNDEFINED, t2,
-			 "%d ^ %d", i1, i2);
 	}
 	pow = ipow(i1,i2);
 #ifdef USE_GMP
@@ -896,10 +895,23 @@ p_gcd(Term t1, Term t2 USES_REGS)
       /* two integers */
       {
 	Int i1 = IntegerOfTerm(t1), i2 = IntegerOfTerm(t2);
-	i1 = (i1 >= 0 ? i1 : -i1);
-	i2 = (i2 >= 0 ? i2 : -i2);
+	/* work with magnitudes as unsigned: |Int_MIN| does not fit in an Int */
+	UInt u1 = (i1 >= 0 ? (UInt)i1 : (UInt)0 - (UInt)i1);
+	UInt u2 = (i2 >= 0 ? (UInt)i2 : (UInt)0 - (UInt)i2);
 
-	RINT(gcd(i1,i2 PASS_REGS));
+	while (u2) {
+	  UInt r = u1 % u2;
+	  u1 = u2;
+	  u2 = r;
+	}
+	if (u1 > (UInt)Int_MAX) {
+#ifdef USE_GMP
+	  return Yap_gmp_add_ints(Int_MAX, 1);
+#else
+	  Yap_ThrowError(EVALUATION_ERROR_INT_OVERFLOW, t1, "gcd/2");
+#endif
+	}
+	RINT((Int)u1);
       }
     case double_et:
       Yap_ThrowError(TYPE_ERROR_INTEGER, t2, "gcd/2");

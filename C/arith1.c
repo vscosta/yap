@@ -469,8 +469,6 @@ eval1(Int fi, Term t USES_REGS)
       Float dbl = get_float(t);
       if (dbl > 0 || !isoLanguageFlag()) {
 	RFLOAT(log(dbl));
-      } else if (dbl==0.0) {
-	  Yap_ThrowError(EVALUATION_ERROR_INT_OVERFLOW, MkFloatTerm(dbl), "integer (%f)");
       } else {
 	  Yap_ThrowError(EVALUATION_ERROR_UNDEFINED, t, "log(%f)", dbl);
       }
@@ -478,7 +476,7 @@ eval1(Int fi, Term t USES_REGS)
   case op_log10:
     {
       Float dbl = get_float(t);
-      if (dbl >= 0) {
+      if (dbl > 0 || !isoLanguageFlag()) {
 	RFLOAT(log10(dbl));
       } else {
 	Yap_ThrowError(EVALUATION_ERROR_UNDEFINED, t, "log10(%f)", dbl);
@@ -705,14 +703,13 @@ eval1(Int fi, Term t USES_REGS)
       Float dbl;
       switch (ETypeOfTerm(t)) {
       case long_int_et:
-	Yap_ThrowError(TYPE_ERROR_FLOAT, t, "ceiling(%d)", IntegerOfTerm(t));
+	/* like floor/1 and round/1, integers are returned as they are */
 	return t;
       case double_et:
 	dbl = FloatOfTerm(t);
 	break;
       case big_int_et:
-	dbl = 0.0;
-	Yap_ThrowError(TYPE_ERROR_FLOAT, t, "ceiling(big number %x)", t);
+	return t;
       }
 #if HAVE_ISNAN
       if (isnan(dbl)) {
@@ -724,7 +721,7 @@ eval1(Int fi, Term t USES_REGS)
 	Yap_ThrowError(EVALUATION_ERROR_INT_OVERFLOW, MkFloatTerm(dbl), "integer(%f)",dbl);
       }
 #endif
-      RBIG_FL((dbl));
+      RBIG_FL(ceil(dbl));
     }
   case op_round:
     {
@@ -749,7 +746,8 @@ eval1(Int fi, Term t USES_REGS)
 	Yap_ThrowError(EVALUATION_ERROR_INT_OVERFLOW, MkFloatTerm(dbl), "integer(%f)",dbl);
       }
 #endif
-      RBIG_FL(my_rint(dbl));
+      /* round half away from zero, as ISO requires (rint would round to even) */
+      RBIG_FL(round(dbl));
     }
   case op_truncate:
   case op_integer:
@@ -831,7 +829,17 @@ eval1(Int fi, Term t USES_REGS)
   case op_abs:
     switch (ETypeOfTerm(t)) {
     case long_int_et:
-      RINT(labs(IntegerOfTerm(t)));
+      {
+	Int i = IntegerOfTerm(t);
+	if (i == Int_MIN) {
+#ifdef USE_GMP
+	  return Yap_gmp_add_ints(Int_MAX, 1);
+#else
+	  Yap_ThrowError(EVALUATION_ERROR_INT_OVERFLOW, t, "abs/1");
+#endif
+	}
+	RINT(i < 0 ? -i : i);
+      }
     case double_et:
       RFLOAT(fabs(FloatOfTerm(t)));
     case big_int_et:
