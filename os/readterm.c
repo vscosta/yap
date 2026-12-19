@@ -131,6 +131,7 @@ typedef enum {
   YAP_PARSING_FINISHED /// exit parser
 } parser_state_t;
 
+static Term scan_to_list( TokEntry *);
 
 static Term is_output_list(Term t)
 {
@@ -356,10 +357,10 @@ static Term scanToList(TokEntry *tok, TokEntry *errtok) {
 }
 #endif
 
-static Term tokToPar( TokEntry *tok) {
+static Term tokToPair( TokEntry *tok) {
   CACHE_REGS
-
     Term ttok =  Yap_tokFullRep(tok);
+
   HR[0] = ttok;
   RESET_VARIABLE(HR+1);
   HR += 2;
@@ -512,6 +513,7 @@ Term Yap_syntax_error__(const char *file, const char *function, int lineno,Term 
     }else {
       end = err;
     }
+    e->errorUserTerm = Yap_SaveTerm( scan_to_list(start));
     Int start_line = tok->TokLine;
     err_line = err->TokLine;
     Int end_line = end->TokLine;
@@ -541,7 +543,6 @@ Term Yap_syntax_error__(const char *file, const char *function, int lineno,Term 
     e->parserLinePos = errlpos;
     e->parserFirstLinePos = startlpos;
     e->parserLastLinePos = endlpos;
-    e->errorUserTerm = Yap_SaveTerm( scan_to_list( start ));
     e->parserTextB = NULL;
     {
       Term nt;
@@ -644,8 +645,6 @@ Term Yap_syntax_error__(const char *file, const char *function, int lineno,Term 
   }
   const char *s = msg ? msg: "";
   Term why = MkStringTerm( s);
-  e->culprit = NULL;
-  e->culprit_t = ;
   Term culprit =Yap_MkApplTerm(FunctorShortSyntaxError, 1,&why);
 
   Yap_MkErrorRecord(e, file, function, lineno, SYNTAX_ERROR,
@@ -980,22 +979,26 @@ static bool is_goal(Term t)
   return f == FunctorQuery || f == FunctorAssert1;
 }
 
-static Term scan_to_list(TokEntry * t)
-{
-  Term   vs = TermNil;
-  Term end;
-  while (t) {
-    Term tt = tokToPair(t);
-    if (vs == TermNil) {
-      vs = tt;
-      end = TailOfTerm(vs);
-    } else {
-      *VarOfTerm(end) = tt;
-      end = TailOfTerm(tt);
-    }
+static Term scan_to_list(TokEntry *t) {
+  ssize_t size = 0;
+  TokEntry *ptr = t;
+  if (!ptr)
+    return TermNil;
+  while (ptr) {
+    ptr = ptr->TokNext;
+    size++;
+  }
+  HR+=size*2;
+  CELL *top = HR;
+  Term rc = AbsPair(HR-2);
+  while (--size) {
+    top-=2;
+    top[0] = Yap_tokFullRep(t);
+    top[1] = AbsPair(top-2);
     t = t->TokNext;
   }
-  return vs;
+  top[1] = TermNil;
+  return rc;
 }
 
 
@@ -1779,7 +1782,7 @@ read2(USES_REGS1) /* '$read2'(+Flag,?Term,?Module,?Vars,-Pos,-Err,+Stream)  */
 
     Reads the next term from the current input stream, and unifies it with
     _T_. The term must be followed by a dot (`.`) and any blank-character
-    as previously defined. The syntax of the term must match the current
+    as previously defined. The syntax of the term must match the currenteeeeeeeeeeeeeee
     declarations for operators (see op). If the end-of-stream is reached,
     _T_ is unified with the atom `end_of_file`. Further reads from of
     the same stream may cause an error failure (see open/3).
