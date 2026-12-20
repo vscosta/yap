@@ -515,7 +515,6 @@ Term Yap_syntax_error__(const char *file, const char *function, int lineno,Term 
     }else {
       end = err;
     }
-    e->errorUserTerm = Yap_SaveTerm( scan_to_list(start));
     Int start_line = tok->TokLine;
     err_line = err->TokLine;
     Int end_line = end->TokLine;
@@ -647,7 +646,8 @@ v	fseeko(GLOBAL_Stream[sno].file, errpos, SEEK_SET);
   }
   const char *s = msg ? msg: "";
   Term why = MkStringTerm( s);
-  Term culprit =Yap_MkApplTerm(FunctorShortSyntaxError, 1,&why);
+  Term culprit =Yap_MkApplTerm(FunctorShortSyntaxError, 1,&why); 
+e ->errorUserTerm = scan_to_list(start);
 
   Yap_MkErrorRecord(e, file, function, lineno, SYNTAX_ERROR,
                     culprit, TermEmpty, s);
@@ -992,7 +992,7 @@ static Term scan_to_list(TokEntry *t) {
   TokEntry *ptr = t;
   if (!ptr)
     return TermNil;
-  while (ptr) {
+  while (ptr  &&  ptr->Tok != eot_tok && ptr != LOCAL_toktide) {
     ptr = ptr->TokNext;
     size++;
   }
@@ -1791,7 +1791,7 @@ read2(USES_REGS1) /* '$read2'(+Flag,?Term,?Module,?Vars,-Pos,-Err,+Stream)  */
 
     Reads the next term from the current input stream, and unifies it with
     _T_. The term must be followed by a dot (`.`) and any blank-character
-    as previously defined. The syntax of the term must match the currenteeeeeeeeeeeeeee
+    as previously defined. The syntax of the term must match the current
     declarations for operators (see op). If the end-of-stream is reached,
     _T_ is unified with the atom `end_of_file`. Further reads from of
     the same stream may cause an error failure (see open/3).

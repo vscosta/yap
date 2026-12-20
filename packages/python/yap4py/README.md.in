@@ -7,8 +7,7 @@ NOTE: this version of YAP is still experimental, documentation may be out of dat
 
 ## Introduction
 
-This document provides User information on version 6.3.4 of
-YAP (<em>Yet Another Prolog</em>). The YAP Prolog System is a
+This document provides User information on version ${YAP_FULL_VERSION} ofYAP (<em>Yet Another Prolog</em>). The YAP Prolog System is a
 high-performance Prolog compiler developed at Universidade do
 Porto.  YAP supports stream Input/Output, sockets, modules,
   exceptions, Prolog debugger, C-interface, dynamic code, internal

@@ -267,28 +267,43 @@ translate_message(myddas_version(Version)) -->
 translate_message(throw(BALL)) -->
     !,
     [ 'WARNING: throw of  ~W had no catch' - [BALL,[]] ].
-translate_message(error(syntax_error(Msg), Info)) -->
+translate_message(error( style_check(singletons), Info)) -->
+    !,
+    {
+      Level = warning,
+      query_exception(parserFile, Info, File),
+      query_exception(parserLine, Info, Line),
+      query_exception(parserLinePos, Info, Column),
+      query_exception(culprit_t, Info, VName),
+      query_exception(errorUserTerm, Info, P),
+      clause_to_indicator(P, I)
+    },
+    [
+	'~s:~d:~d: ~s singleton variable ~s in ~q.' -
+	[ File, Line, Column, Level, VName, I],
+	nl,
+	nl
+	].
+    translate_message(error(syntax_error(Msg), Info)) -->
     !,
     {
       Level = error,
-     query_exception(parserFile, Info, File),
-     query_exception(parserFirstLine, Info, FirstLine),
-     query_exception(parserFirstLinePos, Info, FirstLineCol),
+    query_exception(parserFile, Info, File),
+   query_exception(parserFirstLine, Info, FirstLine),
+	%  query_exception(parserFirstLinePos, Info, FirstLineCol),
+	FirstLineCol=0,
      query_exception(parserLine, Info, Line),
-     query_exception(parserLinePos, Info, LineCol),
-     query_exception(parserLastLine, Info, LastLine),
-     query_exception(parserLastLinePos, Info, LastLineCol),
-      query_exception(errorUserTerm, Info, Tokens)
-    }, 
-    [ nl,
-      '~s:~d:~d: ~s: syntax error, ' - [ File,Line,LineCol,Level] ,
-      nl,
-      '~s:~d:~d:  failed parse starts here.' - [ File,FirstLine,FirstLineCol],
-      nl,
-      '~s:~d:~d:   and it ends here.' - [ File,LastLine,LastLineCol],
+   query_exception(parserLinePos, Info, LineCol),
+    query_exception(parserLastLine, Info, LastLine),
+	query_exception(parserLastLinePos, Info, LastLineCol)
+  }, 
+     [
+      '~n~s:~d:~d: ~s: syntax error, ' - [ File,Line,LineCol,Level] ,
+      '~n~s:~d:~d:  failed parse starts here.' - [ File,FirstLine,FirstLineCol],
+      '~n~s:~d:~d:   and it ends here.' - [ File,LastLine,LastLineCol],
       nl
       ],
-      syntax_error_explainer(Tokens, File, Msg).
+      syntax_error_explainer(Info, File, Msg).
 translate_message(error( style_check( multiple), Info)) -->
     !,
     {
@@ -351,17 +366,20 @@ seq([]) --> [].
 seq([A|Args]) -->
     ['~w ' - [A]],
     seq(Args).
- 
-syntax_error_explainer(Tokens,File,_Msg) -->
+
+
+syntax_error_explainer(Info,File,_Msg) -->
+{       query_exception(errorUserTerm, Info, Tokens) },
    tokens( Tokens, [], eot, File),
    !.
-syntax_error_explainer(_Tokens, _File, Msg ) -->
+syntax_error_explainer(_Info, _File, Msg ) -->
     ['~s'-[Msg]].
 
 tokens( [],  [t(Bracket,RLine,RCol,_)|_], _Ctx,  File) -->
      [ '~s:~d:~d:  bracket ~a never closes'-  [File,RLine, RCol, Bracket] ].
 
 tokens( [Token|_Tokens], Stack, Ctx, File)-->
+    writeln(Token),
     token(Token , Stack, Ctx, File),
     !.
 tokens( [Token|Tokens], Stack, _Ctx, File) -->
@@ -1118,7 +1136,7 @@ name_vars_in_goals_([NV|NGVL],NamedVs, I0, IF) :-
     \+ '$memberchk'(Name=V, NamedVs),
     !, 
   name_vars_in_goals_(NGVL,[Name = V|NamedVs], I0, IF).
-name_vars_in_goals_([V|NGVL],NamedVs, I0, IF) :-
+name_vars_n_goals_([V|NGVL],NamedVs, I0, IF) :-
     % singletons
     V = '$VAR'('_'),
     !, 
@@ -1362,7 +1380,7 @@ stub to ensure everything os ok
 
 */
 
-:- set_prolog_flag( redefine_warnings, false ).
+- set_prolog_flag( redefine_warnings, false ).
 
 
 :- dynamic in/0.

@@ -34,7 +34,8 @@ if ( Python3_Development_FOUND AND SWIG_FOUND)
   set(YAP4PY_PY __main__.py yap4py/yapi.py)
 
   #  configure_file("MANIFEST.in" ${CMAKE_CURRENT_BINARY_DIR}/MANIFEST.in)
-  configure_file(yap4py/__init__.py.in ${CMAKE_CURRENT_BINARY_DIR}/yap4py/__init__.py)
+  configure_file(yap4py/__init__.py.in ${CMAKE_CURRENT_BINARY_DIR}/yap4py/README.md)
+  configure_file(README.md.in ${CMAKE_CURRENT_BINARY_DIR}/setup.py)
   configure_file(setup.py.in ${CMAKE_CURRENT_BINARY_DIR}/setup.py)
   configure_file(pyproject.toml.in ${CMAKE_CURRENT_BINARY_DIR}/pyproject.toml)
 
